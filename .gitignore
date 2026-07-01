@@ -1,0 +1,10 @@
+# secrets — never commit API keys
+.streamlit/secrets.toml
+# local transcripts
+transcripts/
+# generated voice samples
+voice_samples/
+# python
+__pycache__/
+*.pyc
+.venv/
