@@ -18,7 +18,7 @@ import config
 import interview
 import snapshot as snap
 import storage
-from clients import app_passcode
+from clients import wave_passcode
 
 
 # --- wave-specific consent text -------------------------------------------
@@ -89,14 +89,16 @@ def _wave():
 
 def _init():
     ss = st.session_state
-    ss.setdefault("wave_key", config.get_wave_key(st.query_params))
-    ss.setdefault("step", "gate")
-    ss.setdefault("authed", False)
-    ss.setdefault("mcq", {})
-    ss.setdefault("history", [])
-    ss.setdefault("status", "continue")
-    ss.setdefault("module", None)
-    ss.setdefault("track", None)
+    if "step" not in ss:
+        qp = config.get_wave_param(st.query_params)   # valid wave or None
+        ss.wave_key = qp
+        ss.step = "gate" if qp else "menu"
+        ss.authed = False
+        ss.mcq = {}
+        ss.history = []
+        ss.status = "continue"
+        ss.module = None
+        ss.track = None
 
 
 def goto(step):
@@ -104,11 +106,11 @@ def goto(step):
 
 
 def restart():
-    keep_auth, keep_wave = st.session_state.authed, st.session_state.wave_key
+    """Back to the version menu (re-enters a passcode for the next choice)."""
     st.session_state.clear()
-    st.session_state.authed = keep_auth
-    st.session_state.wave_key = keep_wave
-    st.session_state.step = "landing" if keep_auth else "gate"
+    st.session_state.step = "menu"
+    st.session_state.wave_key = None
+    st.session_state.authed = False
 
 
 def module_name(wave, key):
@@ -129,20 +131,35 @@ def next_after_interview(wave):
 
 
 # --- steps ----------------------------------------------------------------
+def step_menu():
+    st.title("💬 AI interview — prototype")
+    st.write("A working demo of the AI interview technology for the Resolution "
+             "Foundation–LSE study. **Choose the version you have a passcode for:**")
+    for key, wave in config.WAVES.items():
+        if st.button(wave["label"], use_container_width=True, key=f"menu_{key}"):
+            st.session_state.wave_key = key
+            goto("gate"); st.rerun()
+
+
 def step_gate():
-    st.title("💬 " + _wave()["page_title"].split(" — ")[0])
-    pc = app_passcode()
+    wave = _wave()
+    st.title("💬 " + wave["page_title"].split(" — ")[0])
+    st.caption(f"Version: {wave['label']}")
+    pc = wave_passcode(st.session_state.wave_key)
     if not pc:
         st.session_state.authed = True
         goto("landing"); st.rerun()
-    st.write("Please enter the access passcode you were given.")
+    st.write("Please enter the passcode for this version.")
     entered = st.text_input("Passcode", type="password")
-    if st.button("Enter"):
+    c1, c2 = st.columns([1, 3])
+    if c1.button("Enter", type="primary"):
         if entered == pc:
             st.session_state.authed = True
             goto("landing"); st.rerun()
         else:
-            st.error("Incorrect passcode.")
+            st.error("Incorrect passcode for this version.")
+    if c2.button("← Back to menu"):
+        restart(); st.rerun()
 
 
 def step_landing():
@@ -368,7 +385,7 @@ def sidebar():
 
 # --- router ---------------------------------------------------------------
 STEPS = {
-    "gate": step_gate, "landing": step_landing, "mcq": step_mcq,
+    "menu": step_menu, "gate": step_gate, "landing": step_landing, "mcq": step_mcq,
     "modality": step_modality, "interview": step_interview,
     "company": step_company, "snapshot": step_snapshot, "done": step_done,
 }

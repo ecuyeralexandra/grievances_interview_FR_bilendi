@@ -184,11 +184,21 @@ WAVES = {
 
 DEFAULT_WAVE = "firms"
 
+# Per-wave passcodes. Overridable per wave via Streamlit secrets keys
+# PASSCODE_FIRMS / PASSCODE_WORKER / PASSCODE_CORPORATE (see clients.wave_passcode);
+# these are the fallback defaults if a secret isn't set. Different per version so
+# each audience can be given only their own.
+DEFAULT_PASSCODES = {
+    "firms": "bcc-demo",         # already shared for the BCC link — kept
+    "worker": "rf-team",
+    "corporate": "natwest-demo",
+}
 
-def get_wave_key(params) -> str:
-    """params is st.query_params (dict-like). Returns a valid wave key."""
-    w = (params.get("wave") or DEFAULT_WAVE) if params else DEFAULT_WAVE
-    return w if w in WAVES else DEFAULT_WAVE
+
+def get_wave_param(params):
+    """Return a valid wave key from ?wave=, or None (→ show the menu)."""
+    w = params.get("wave") if params else None
+    return w if w in WAVES else None
 
 
 def prompt_path(wave: dict) -> Path:

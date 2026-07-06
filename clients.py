@@ -30,6 +30,12 @@ def app_passcode():
     return _secret("APP_PASSCODE")
 
 
+def wave_passcode(wave_key):
+    """Per-wave passcode: secret PASSCODE_<WAVE> if set, else the config default."""
+    import config
+    return _secret(f"PASSCODE_{wave_key.upper()}") or config.DEFAULT_PASSCODES.get(wave_key)
+
+
 def elevenlabs_key():
     return _secret("ELEVENLABS_API_KEY")
 
