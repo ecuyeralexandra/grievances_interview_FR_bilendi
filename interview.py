@@ -1,15 +1,12 @@
-"""The modality-agnostic interview engine.
+"""The modality-agnostic, wave-aware interview engine.
 
-Responsibilities:
-- assemble the CAS system prompt from the guide-derived prompt file + the
-  respondent's captured MCQ vars + the randomly-assigned module letter;
-- run one interviewer turn on the text arm (Claude Opus 4.8);
+- assemble the CAS system prompt for the active wave (prompt file + injected
+  MCQ vars + assigned module/track);
+- run one interviewer turn on the text arm (Claude);
 - detect the control codes and report interview status.
 
-The voice arm (voice.py) reuses build_prompt() and the same history shape; it
-only swaps how a turn is produced.
+The voice arm (voice.py) reuses build_prompt() and the same history shape.
 """
-
 import config
 from clients import get_anthropic
 
@@ -21,32 +18,31 @@ BOOTSTRAP = (
 
 
 # --- Prompt assembly ------------------------------------------------------
-def _load_prompt_text() -> str:
-    for path in (config.BUNDLED_PROMPT_PATH, config.PROMPT_PATH):
-        if path.exists():
-            return path.read_text(encoding="utf-8")
-    raise FileNotFoundError(
-        f"Prompt file not found at {config.BUNDLED_PROMPT_PATH} or {config.PROMPT_PATH}"
-    )
+def _load_prompt_text(wave: dict) -> str:
+    path = config.prompt_path(wave)
+    if not path.exists():
+        raise FileNotFoundError(f"Prompt file not found: {path}")
+    return path.read_text(encoding="utf-8")
 
 
-def build_prompt(mcq: dict, module_letter: str) -> str:
-    """Return the runtime system prompt string for this respondent."""
-    text = _load_prompt_text()
-    # Strip the human-facing header notes; the model gets everything from ROLE on.
+def build_prompt(wave: dict, mcq: dict, module_key=None, track=None) -> str:
+    """Return the runtime system prompt string for this respondent + wave."""
+    text = _load_prompt_text(wave)
     marker = "## 1. ROLE"
     idx = text.find(marker)
     if idx != -1:
         text = text[idx:]
-    text = text.replace("{{PARTNER}}", config.PARTNER)
-    text = text.replace("{{CAPTURED_VARS}}", config.render_captured_vars(mcq))
-    text = text.replace("{{MODULE_LETTER}}", module_letter)
+    partner = wave.get("partner") or wave.get("partner_short") or "the research team"
+    text = text.replace("{{PARTNER}}", partner)
+    text = text.replace("{{CAPTURED_VARS}}", config.render_captured_vars(wave, mcq))
+    text = text.replace("{{MODULE_LETTER}}", module_key or "")
+    text = text.replace("{{MODULE}}", module_key or "")
+    text = text.replace("{{TRACK}}", track or "")
     return text
 
 
 # --- History <-> Anthropic messages --------------------------------------
 def _to_anthropic_messages(history: list) -> list:
-    """history items: {"role": "interviewer"|"respondent", "text": str}."""
     messages = [{"role": "user", "content": BOOTSTRAP}]
     for turn in history:
         role = "assistant" if turn["role"] == "interviewer" else "user"
@@ -59,8 +55,8 @@ def classify(text: str):
     """Return (clean_text, status) where status is 'continue'|'complete'|'harm'.
 
     Everything from the first control code onward is cut, not just the token:
-    after x7y8 the model appends its self-evaluation grade, which must never be
-    shown or spoken to the respondent (it belongs in the transcript only).
+    after x7y8 the model appends a self-evaluation grade that must never be
+    shown or spoken to the respondent.
     """
     status = "continue"
     if config.CODE_HARM in text:

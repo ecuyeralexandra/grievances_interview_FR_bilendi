@@ -1,55 +1,31 @@
-"""Configuration for the CAS prototype (BCC firms wave).
+"""Configuration for the CAS prototype.
 
-All tunables in one place. Model IDs, the partner name, the pre-interview
-MCQ definitions, and the rotating-module metadata.
+Now WAVE-AWARE: one app serves three interview waves, selected by a ?wave=
+query parameter (default "firms"). Each wave is a dict in WAVES with its own
+prompt, pre-interview MCQs, consent text, module logic and snapshot behaviour.
+
+- firms     -> cross-section of firms (BCC). Default; the live BCC link.
+- worker    -> cross-section of workers (Prolific / RF colleague testing).
+- corporate -> corporate partner all-levels (NatWest), route-flagged Track A/B.
 """
 from pathlib import Path
 
-# --- Partner / instrument -------------------------------------------------
-PARTNER = "the British Chambers of Commerce"
-PARTNER_SHORT = "BCC"
-
-PROMPT_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "04_meetings_and_collateral"
-    / "topic guides"
-    / "prompts"
-    / "prompt_firms_crosssection_SHORT_v0.5.md"
+APP_DIR = Path(__file__).resolve().parent
+GUIDES_PROMPTS = (
+    APP_DIR.parents[0] / "04_meetings_and_collateral" / "topic guides" / "prompts"
 )
-# A copy is bundled alongside the app so the deployed repo is self-contained
-# (the OneDrive path above only works on Greg's machine). build_prompt() tries
-# the bundled copy first, then the source-of-truth path.
-BUNDLED_PROMPT_PATH = Path(__file__).resolve().parent / "prompt_firms_crosssection_SHORT_v0.5.md"
 
-PROMPT_VERSION = "firms_crosssection_SHORT v0.5"
+# --- Models (shared across waves) -----------------------------------------
+TEXT_MODEL = "claude-sonnet-5"          # interviewer (both text + voice arms)
+STT_MODEL = "gpt-4o-mini-transcribe"    # ~0.8s
+EXTRACT_MODEL = "claude-opus-4-8"        # post-interview extraction for snapshot
+MAX_TOKENS = 1024
+EXTRACT_MAX_TOKENS = 1024
 
-# --- Models ---------------------------------------------------------------
-# Interviewer (both arms). Sonnet 5, switched from Opus 4.8 on 1 Jul 2026 to cut
-# voice latency (Opus is the heaviest Claude; each voice turn already stacks
-# STT + LLM + TTS). Sonnet is also the best-rated model for CAS interviews in
-# Geiecke-Jaravel (3.43), so this is faster AND at least as good.
-# For max speed at some quality cost, use "claude-haiku-4-5-20251001".
-TEXT_MODEL = "claude-sonnet-5"
-# Voice arm: Claude does the interviewing (same brain as text, for
-# comparability); OpenAI only provides speech-to-text and text-to-speech.
-# (Native speech-to-speech via gpt-4o-audio-preview was the first choice but
-# that model is gated and not on Greg's project key, 1 Jul 2026.)
-STT_MODEL = "gpt-4o-mini-transcribe"   # ~3x faster than whisper-1 (0.8s vs 2.3s), on Greg's key
-
-# Appended to the system prompt for the VOICE arm only (keeps the shared
-# instrument prompt clean). Shorter spoken turns = less TTS to synthesise and
-# a shorter clip to sit through — the main latency lever left inside this design.
-VOICE_DELIVERY_SUFFIX = (
-    "\n\n---\nVOICE DELIVERY (this session is spoken aloud): keep every turn "
-    "very short — ideally one sentence, at most two. Ask your single question "
-    "with little or no preamble. Brevity keeps the conversation fast and "
-    "natural; save depth for follow-ups, not long turns."
-)
-# Text-to-speech. gpt-4o-mini-tts accepts a plain-language `instructions` field
-# so we can ask for a British woman; tts-1 does not (and is American-leaning),
-# so it's only the fallback if mini-tts isn't on the key.
+# TTS: ElevenLabs (British voice) with OpenAI fallback
+STT_MODEL = "gpt-4o-mini-transcribe"
 TTS_MODEL = "gpt-4o-mini-tts"
-TTS_VOICE = "coral"              # a warm female voice
+TTS_VOICE = "coral"
 TTS_INSTRUCTIONS = (
     "Speak as a warm, articulate British woman conducting a research interview. "
     "Accent: standard Southern British English (Received Pronunciation). "
@@ -57,77 +33,184 @@ TTS_INSTRUCTIONS = (
     "Pace: brisk and efficient — speak noticeably faster than a typical narrator, "
     "keeping good momentum while staying clear and natural."
 )
-TTS_FALLBACK_MODEL = "tts-1"     # if gpt-4o-mini-tts isn't available on the key
-TTS_FALLBACK_VOICE = "nova"      # female, but American-leaning
-
-# TTS provider. "elevenlabs" gives a genuine British female voice + fast Flash
-# synthesis (needs ELEVENLABS_API_KEY in secrets); falls back to OpenAI above if
-# the key is missing or a call fails. Set to "openai" to force OpenAI TTS.
+TTS_FALLBACK_MODEL = "tts-1"
+TTS_FALLBACK_VOICE = "nova"
 TTS_PROVIDER = "elevenlabs"
-ELEVENLABS_MODEL = "eleven_flash_v2_5"              # low-latency model
-ELEVENLABS_VOICE_ID = "Nk0iUG137ZABNEQYgAMl"       # Greg's chosen Voice Library voice (1 Jul 2026)
-# Model used for the post-interview extraction pass that feeds the snapshot.
-EXTRACT_MODEL = "claude-opus-4-8"
+ELEVENLABS_MODEL = "eleven_flash_v2_5"
+ELEVENLABS_VOICE_ID = "Nk0iUG137ZABNEQYgAMl"
 
-MAX_TOKENS = 1024
-EXTRACT_MAX_TOKENS = 1024
+# Voice-arm delivery nudge (appended to the system prompt for voice only)
+VOICE_DELIVERY_SUFFIX = (
+    "\n\n---\nVOICE DELIVERY (this session is spoken aloud): keep every turn "
+    "very short — ideally one sentence, at most two. Ask your single question "
+    "with little or no preamble. Brevity keeps the conversation fast and "
+    "natural; save depth for follow-ups, not long turns."
+)
 
-# --- Control codes (must match the prompt's CODES block) ------------------
+# --- Control codes ---------------------------------------------------------
 CODE_COMPLETE = "x7y8"
 CODE_HARM = "5j3k"
 
-# --- Rotating modules -----------------------------------------------------
-MODULE_LETTERS = ["A", "B", "C", "D"]
-MODULE_NAMES = {
-    "A": "Why & why now (the decision)",
-    "B": "What happens next (expectations)",
-    "C": "Bigger picture & policy",
-    "D": "Deeper outcomes (jobs, workers, productivity)",
-}
+# --- Shared option lists ---------------------------------------------------
+SECTORS = ["Agriculture", "Manufacturing", "Construction", "Retail / wholesale",
+           "Hospitality", "Transport / logistics", "Information / communication / tech",
+           "Finance / insurance", "Professional / business services", "Health / care",
+           "Education", "Other services"]
+REGIONS = ["North East", "North West", "Yorkshire & the Humber", "East Midlands",
+           "West Midlands", "East of England", "London", "South East", "South West",
+           "Scotland", "Wales", "Northern Ireland"]
+AI_USE_FIRM = ["Yes, in core processes", "Yes, at the edges", "Tried it", "No", "Not sure"]
+AI_USE_WORKER = ["Yes, regularly", "Yes, occasionally", "Tried it, don't really now",
+                 "No", "Not sure"]
+AI_TOOLS = ["ChatGPT", "Copilot", "Gemini", "Claude", "AI features in work software",
+            "Other", "None"]
+AI_WHERE = ["Admin", "Customer service", "Marketing", "Accounts / finance", "Sales",
+            "Operations", "HR", "Other", "None"]
+TENURE = ["Under 1 year", "1–2 years", "3–5 years", "6–10 years", "10+ years"]
 
-# --- Pre-interview MCQs (on-screen tick-boxes, before the voice part) ------
-# Each: (key, label, options, kind)  where kind is "radio" or "multiselect".
-MCQ_FIELDS = [
+# MCQ field tuple: (key, label, options, kind)  kind in {"radio","multiselect","text"}
+FIRM_MCQ = [
     ("role", "Your role", ["Owner", "Director", "Senior manager", "Other"], "radio"),
     ("employees", "Number of employees",
      ["Just me", "1–9", "10–49", "50–249", "250+"], "radio"),
-    ("sector", "Sector",
-     ["Agriculture", "Manufacturing", "Construction", "Retail / wholesale",
-      "Hospitality", "Transport / logistics", "Information / communication / tech",
-      "Finance / insurance", "Professional / business services", "Health / care",
-      "Education", "Other services"], "radio"),
+    ("sector", "Sector", SECTORS, "radio"),
     ("main_market", "Main market",
      ["Mainly consumers", "Mainly other businesses", "A mix", "We export"], "radio"),
-    ("region", "UK region / nation",
-     ["North East", "North West", "Yorkshire & the Humber", "East Midlands",
-      "West Midlands", "East of England", "London", "South East", "South West",
-      "Scotland", "Wales", "Northern Ireland"], "radio"),
+    ("region", "UK region / nation", REGIONS, "radio"),
     ("business_age", "How long the business has been going",
      ["Under 2 years", "2–5 years", "5–20 years", "20+ years"], "radio"),
-    ("ai_use", "Does your business use AI in any part of how it runs?",
-     ["Yes, in core processes", "Yes, at the edges", "Tried it", "No", "Not sure"],
-     "radio"),
-    ("ai_where", "Where AI is used (tick all that apply)",
-     ["Admin", "Customer service", "Marketing", "Accounts / finance", "Sales",
-      "Operations", "HR", "Other", "None"], "multiselect"),
+    ("ai_use", "Does your business use AI in any part of how it runs?", AI_USE_FIRM, "radio"),
+    ("ai_where", "Where AI is used (tick all that apply)", AI_WHERE, "multiselect"),
 ]
 
-# ai_use answers that route the non-adopter branch
-NON_ADOPTER_VALUES = {"Tried it", "No"}
+WORKER_MCQ = [
+    ("job_title", "Your job title", None, "text"),
+    ("sector", "Your employer's sector", SECTORS, "radio"),
+    ("employer_size", "Employer size (number of staff)",
+     ["1–9", "10–49", "50–249", "250–999", "1,000+"], "radio"),
+    ("region", "UK region / nation", REGIONS, "radio"),
+    ("tenure", "How long you've been in your current role", TENURE, "radio"),
+    ("employment_status", "Employment status",
+     ["Employee, full-time", "Employee, part-time", "Self-employed",
+      "Agency / fixed-term / zero-hours"], "radio"),
+    ("ai_use", "Do you use AI tools in your work?", AI_USE_WORKER, "radio"),
+    ("ai_tools", "Which AI tools (tick all that apply)", AI_TOOLS, "multiselect"),
+]
+
+CORP_MCQ = [
+    ("division", "Your division / function", None, "text"),
+    ("job_level", "Your job level",
+     ["Frontline", "Team lead", "Manager", "Senior leader"], "radio"),
+    ("role_title", "Your role title", None, "text"),
+    ("tenure", "How long you've been in your current role", TENURE, "radio"),
+    ("route_flag", "Do you have responsibility for how OTHER people use AI?",
+     ["Just myself", "For a team, function or wider", "Both"], "radio"),
+    ("ai_use", "Do you use AI tools in your work?", AI_USE_WORKER, "radio"),
+    ("ai_tools", "Which AI tools (tick all that apply)", AI_TOOLS, "multiselect"),
+]
+
+# --- Wave definitions ------------------------------------------------------
+_BANNER_TAIL = ("Please don't enter real confidential information — treat it as a "
+                "role-play.")
+
+WAVES = {
+    "firms": {
+        "label": "Cross-section of firms (BCC)",
+        "partner": "the British Chambers of Commerce",
+        "partner_short": "BCC",
+        "prompt": "prompt_firms_crosssection_SHORT_v0.5.md",
+        "prompt_version": "firms_crosssection_SHORT v0.5",
+        "mcq": FIRM_MCQ,
+        "non_adopter": {"Tried it", "No"},
+        "modules": {"A": "Why & why now (the decision)",
+                    "B": "What happens next (expectations)",
+                    "C": "Bigger picture & policy",
+                    "D": "Deeper outcomes (jobs, workers, productivity)"},
+        "route_flag": None,
+        "has_snapshot": True,
+        "snapshot_kind": "firm",
+        "company_capture": True,
+        "page_title": "AI & your business — a short conversation",
+        "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
+                   "interview technology for the Resolution Foundation–LSE study, "
+                   "shared with the British Chambers of Commerce. " + _BANNER_TAIL),
+    },
+    "worker": {
+        "label": "Cross-section of workers",
+        "partner": None,
+        "partner_short": "the research team",
+        "prompt": "prompt_worker_wave_v0.1.md",
+        "prompt_version": "worker_wave v0.1",
+        "mcq": WORKER_MCQ,
+        "non_adopter": {"Tried it, don't really now", "No"},
+        "modules": {},                 # worker wave is linear — no rotating modules
+        "route_flag": None,
+        "has_snapshot": True,
+        "snapshot_kind": "worker",
+        "company_capture": False,
+        "page_title": "AI & your work — a short conversation",
+        "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
+                   "interview technology for the Resolution Foundation–LSE study on "
+                   "AI at work. " + _BANNER_TAIL),
+    },
+    "corporate": {
+        "label": "Corporate partner, all levels (NatWest)",
+        "partner": "NatWest",
+        "partner_short": "NatWest",
+        "prompt": "prompt_corporate_alllevels_v0.1.md",
+        "prompt_version": "corporate_alllevels_TWOSTAGE v0.5",
+        "mcq": CORP_MCQ,
+        "non_adopter": {"Tried it, don't really now", "No"},
+        # modules are per-track; the app picks from the routed track's pool
+        "track_modules": {
+            "A": {"A1": "How it got there: agency & adaptation",
+                  "A2": "What's changed: outcomes for you"},
+            "B": {"B1": "Deployment strategy: what, why, why now",
+                  "B2": "Workforce adaptation as you see it"},
+        },
+        "route_flag": {"Just myself": "A", "For a team, function or wider": "B",
+                       "Both": "Both"},
+        "has_snapshot": False,         # employer gets aggregated read-out only
+        "snapshot_kind": None,
+        "company_capture": False,
+        "page_title": "AI & your work — a short conversation",
+        "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
+                   "interview technology for the Resolution Foundation–LSE study, "
+                   "shared with NatWest. Your individual answers would be confidential "
+                   "to the research team — NatWest would see only an aggregated, "
+                   "anonymised summary. " + _BANNER_TAIL),
+    },
+}
+
+DEFAULT_WAVE = "firms"
 
 
-def is_non_adopter(mcq: dict) -> bool:
-    return mcq.get("ai_use") in NON_ADOPTER_VALUES
+def get_wave_key(params) -> str:
+    """params is st.query_params (dict-like). Returns a valid wave key."""
+    w = (params.get("wave") or DEFAULT_WAVE) if params else DEFAULT_WAVE
+    return w if w in WAVES else DEFAULT_WAVE
 
 
-def render_captured_vars(mcq: dict) -> str:
-    """Turn the MCQ answers into the bullet list injected as {{CAPTURED_VARS}}."""
+def prompt_path(wave: dict) -> Path:
+    """Bundled copy first (deployed repo), then the source-of-truth guides dir."""
+    bundled = APP_DIR / wave["prompt"]
+    return bundled if bundled.exists() else GUIDES_PROMPTS / wave["prompt"]
+
+
+def is_non_adopter(wave: dict, mcq: dict) -> bool:
+    return mcq.get("ai_use") in wave["non_adopter"]
+
+
+def render_captured_vars(wave: dict, mcq: dict) -> str:
     lines = []
-    label_by_key = {k: lbl for (k, lbl, *_rest) in MCQ_FIELDS}
-    for key, label in label_by_key.items():
+    for key, label, _opts, _kind in wave["mcq"]:
         val = mcq.get(key)
         if isinstance(val, list):
             val = ", ".join(val) if val else "none"
         if val:
             lines.append(f"- {label}: {val}")
     return "\n".join(lines) if lines else "- (none captured)"
+
+
+# --- Passcode (shared) -----------------------------------------------------
+# resolved in clients.app_passcode()

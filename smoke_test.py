@@ -1,18 +1,25 @@
-"""Offline smoke test — no API calls. Validates imports, prompt assembly,
-code detection, captured-var rendering, non-adopter routing, and the snapshot
-builder. Run:  python smoke_test.py
+"""Offline smoke test — no API calls. Validates the wave-aware engine.
+Run:  python smoke_test.py
 """
 import config
 import interview
 import snapshot as snap
 
-SAMPLE_MCQ = {
-    "role": "Director", "employees": "10–49", "sector": "Professional / business services",
-    "main_market": "Mainly other businesses", "region": "South East",
-    "business_age": "5–20 years", "ai_use": "Yes, at the edges",
-    "ai_where": ["Admin", "Marketing", "Accounts / finance"],
+MCQ = {
+    "firms": {"role": "Director", "employees": "10–49",
+              "sector": "Professional / business services",
+              "main_market": "Mainly other businesses", "region": "South East",
+              "business_age": "5–20 years", "ai_use": "Yes, at the edges",
+              "ai_where": ["Admin", "Marketing"]},
+    "worker": {"job_title": "Data analyst", "sector": "Finance / insurance",
+               "employer_size": "250–999", "region": "London", "tenure": "3–5 years",
+               "employment_status": "Employee, full-time", "ai_use": "Yes, regularly",
+               "ai_tools": ["ChatGPT", "Copilot"]},
+    "corporate": {"division": "Retail Banking", "job_level": "Manager",
+                  "role_title": "Operations Manager", "tenure": "6–10 years",
+                  "route_flag": "For a team, function or wider",
+                  "ai_use": "Yes, occasionally", "ai_tools": ["Copilot"]},
 }
-NON_ADOPTER_MCQ = {**SAMPLE_MCQ, "ai_use": "No", "ai_where": ["None"]}
 
 
 def check(name, cond):
@@ -21,41 +28,52 @@ def check(name, cond):
 
 
 def run():
-    # 1. captured-vars rendering
-    cv = config.render_captured_vars(SAMPLE_MCQ)
-    check("captured vars include role", "Director" in cv)
-    check("captured vars render list", "Admin, Marketing" in cv)
+    check("three waves defined", set(config.WAVES) == {"firms", "worker", "corporate"})
 
-    # 2. prompt assembly — all placeholders substituted, module present
-    prompt = interview.build_prompt(SAMPLE_MCQ, "B")
-    check("prompt starts at ROLE", prompt.startswith("## 1. ROLE"))
-    check("no unresolved placeholders", "{{" not in prompt)
-    check("partner substituted", config.PARTNER in prompt)
-    check("module letter substituted", "Module B only" in prompt)
-    check("captured vars injected", "Professional / business services" in prompt)
+    # prompt assembly per wave
+    firms = config.WAVES["firms"]
+    p = interview.build_prompt(firms, MCQ["firms"], "B", None)
+    check("firms prompt starts at ROLE", p.startswith("## 1. ROLE"))
+    check("firms no unresolved placeholders", "{{" not in p)
+    check("firms partner substituted", "British Chambers of Commerce" in p)
+    check("firms module injected", "Module B only" in p)
+    check("firms captured vars", "Professional / business services" in p)
 
-    # 3. code detection
-    clean, status = interview.classify("Thanks, that's all. x7y8")
-    check("complete code detected", status == "complete")
-    check("complete code stripped", "x7y8" not in clean)
-    _, harm = interview.classify("5j3k")
-    check("harm code detected", harm == "harm")
-    _, cont = interview.classify("So what happened next?")
-    check("normal turn continues", cont == "continue")
+    worker = config.WAVES["worker"]
+    pw = interview.build_prompt(worker, MCQ["worker"], None, None)
+    check("worker prompt starts at ROLE", pw.startswith("## 1. ROLE"))
+    check("worker no unresolved placeholders", "{{" not in pw)
+    check("worker captured vars (job title)", "Data analyst" in pw)
+    check("worker no modules", worker["modules"] == {})
 
-    # 4. non-adopter routing
-    check("adopter not flagged", not config.is_non_adopter(SAMPLE_MCQ))
-    check("non-adopter flagged", config.is_non_adopter(NON_ADOPTER_MCQ))
+    corp = config.WAVES["corporate"]
+    pc = interview.build_prompt(corp, MCQ["corporate"], "B1", "B")
+    check("corp prompt starts at ROLE", pc.startswith("## 1. ROLE"))
+    check("corp no unresolved placeholders", "{{" not in pc)
+    check("corp partner NatWest", "NatWest" in pc)
+    check("corp track injected", "Track B" in pc)
+    check("corp module injected", "Module B1" in pc)
+    check("corp route_flag maps", corp["route_flag"]["For a team, function or wider"] == "B")
 
-    # 5. snapshot with a mocked extraction (no LLM)
-    extracted = {"adoption_process": "Automated first-draft client proposals with an LLM.",
-                 "main_outcome": "time saved", "headcount_direction": "held",
-                 "ai_hours_share": "10–30%", "notable_quote": "It saves us a day a week."}
-    md = snap.build_snapshot(SAMPLE_MCQ, extracted)
-    check("snapshot labelled illustrative", "Illustrative" in md)
-    check("snapshot uses sector", "Professional / business services" in md)
-    check("snapshot compares hours", "typical firm" in md)
-    check("snapshot deterministic", snap.build_snapshot(SAMPLE_MCQ, extracted) == md)
+    # code detection
+    clean, status = interview.classify("Thanks, that's all. x7y8 Self-evaluation: 4/5.")
+    check("complete detected", status == "complete")
+    check("code + self-eval stripped", "x7y8" not in clean and "Self-evaluation" not in clean)
+    check("normal continues", interview.classify("What happened next?")[1] == "continue")
+
+    # non-adopter routing
+    check("firm adopter not flagged", not config.is_non_adopter(firms, MCQ["firms"]))
+    check("worker non-adopter flagged",
+          config.is_non_adopter(worker, {**MCQ["worker"], "ai_use": "No"}))
+
+    # snapshots
+    fex = {"adoption_process": "Automated first-draft proposals.", "ai_hours_share": "10–30%"}
+    fs = snap.build_snapshot(firms, MCQ["firms"], fex)
+    check("firm snapshot illustrative", "Illustrative" in fs and "firm" in fs.lower())
+    wex = {"main_use": "Drafting emails with an LLM.", "ai_hours_share": "30–60%"}
+    wsnap = snap.build_snapshot(worker, MCQ["worker"], wex)
+    check("worker snapshot roles-like-yours", "roles like yours" in wsnap)
+    check("corporate has no snapshot", config.WAVES["corporate"]["has_snapshot"] is False)
 
     print("\nAll smoke checks passed.")
 

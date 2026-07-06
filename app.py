@@ -1,11 +1,12 @@
-"""CAS prototype — BCC firms wave. Streamlit front-end.
+"""CAS prototype — wave-aware Streamlit front-end.
 
-Full member journey: passcode gate -> landing/consent -> pre-interview MCQs ->
-choose modality -> AI interview (text or voice) -> optional company number ->
-personalised snapshot. One shared engine (interview.py); text uses Claude Opus
-4.8, voice uses OpenAI gpt-4o-audio-preview.
+One deployment serves three interview waves via a ?wave= query parameter:
+  (default / ?wave=firms)  cross-section of firms (BCC)
+  ?wave=worker             cross-section of workers (Prolific / RF testing)
+  ?wave=corporate          corporate partner all-levels (NatWest), Track A/B
 
-Run locally:  streamlit run app.py
+Interviewer: Claude Sonnet 5. Voice: OpenAI transcribe + ElevenLabs TTS.
+Run locally:  streamlit run app.py   (add ?wave=worker etc. to the URL)
 """
 import hashlib
 import random
@@ -19,47 +20,83 @@ import snapshot as snap
 import storage
 from clients import app_passcode
 
-st.set_page_config(page_title="AI & your business — a short conversation",
-                   page_icon="💬")
 
-BANNER = ("🔧 **Prototype / illustrative only.** This is a working demo of the AI "
-          "interview technology for the Resolution Foundation–LSE study, shared "
-          "with the British Chambers of Commerce. Please don't enter real "
-          "confidential information — treat it as a role-play.")
+# --- wave-specific consent text -------------------------------------------
+def build_consent(wave):
+    p = wave.get("partner")
+    if wave["snapshot_kind"] == "firm":
+        return f"""
+Thanks for taking part — and thanks to {p} for the introduction. This is a short
+(about ten-minute) spoken conversation with an AI interviewer about how AI is, or
+isn't, changing how your business works. There are no right answers. **Complete the
+conversation and we'll show you a short personalised snapshot of how your firm's AI
+use compares with similar firms.** Before you start:
 
-CONSENT = f"""
-Thanks for taking part — and thanks to {config.PARTNER} for the introduction.
-This is a short (about ten-minute) spoken conversation with an AI interviewer
-about how AI is, or isn't, changing how your business works. There are no right
-answers. **Complete the conversation and we'll show you a short personalised
-snapshot of how your firm's AI use compares with similar firms** — our thank-you
-for taking part. Before you start:
-
-- It's a spoken conversation. The audio is kept securely for up to **[N] weeks**
-  so we can check the transcript is accurate, and is then deleted; after that only
-  the **anonymised** transcript is kept, with your name, your firm and any
-  identifying details removed.
-- It feeds into a published research report. We may quote, but everything is
-  anonymised — **your firm is not identified in any public output**.
-- The research team analyses your responses, and the **anonymised** transcript may
-  also be shared with {config.PARTNER} for their own research. Nothing that
-  identifies you or your firm is shared with them.
+- It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so
+  we can check the transcript, then deleted; after that only the **anonymised**
+  transcript is kept, with your name, firm and any identifying details removed.
+- It feeds a published research report. We may quote, but everything is anonymised —
+  **your firm is not identified in any public output**.
+- The anonymised transcript may also be shared with {p} for their own research.
 - It's processed by a third-party AI provider purely to run this interview.
 - No pressure to answer anything; you can stop any time.
-- At the very end we'll ask — optionally — for a company number, only so the
-  research team can link what you tell us to anonymised published business data.
+- At the very end we'll ask — optionally — for a company number, only so the research
+  team can link what you tell us to anonymised published business data.
+"""
+    if wave["snapshot_kind"] == "worker":
+        return """
+Thanks for taking part. This is a short spoken conversation with an AI interviewer
+about how AI is, or isn't, showing up in your work. There are no right answers —
+we're interested in your actual experience. **Complete the conversation and we'll
+show you a short snapshot of how your AI use compares with workers in similar roles.**
+Before you start:
+
+- It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so
+  we can check the transcript, then deleted; after that only the **anonymised**
+  transcript is kept, seen by the research team alone.
+- It feeds a published research report. We may quote, but everything is anonymised —
+  **nothing identifies you or your employer**.
+- **Your responses are confidential to the research team and are not shared with your
+  employer.**
+- It's processed by a third-party AI provider purely to run this interview.
+- No pressure to answer anything; you can stop any time.
+"""
+    # corporate
+    return f"""
+Thanks for taking part — and thanks to {p} for inviting you. This is a short spoken
+conversation with an AI interviewer about how AI is, or isn't, changing your work.
+There are no right answers. Before you start, a few things about how your answers are
+protected:
+
+- **Your answers are confidential to the research team and are never attributed to
+  you.** {p} does **not** see your individual answers or transcript — only an
+  **aggregated, anonymised summary** of what people across the workforce say, with
+  nothing that could identify you.
+- **Nothing you say goes to your manager, or to anyone in {p} on an individual basis.**
+- It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so we
+  can check the transcript, then deleted; after that only the **anonymised** transcript
+  is kept, seen by the research team alone.
+- The interview is run by an AI interviewer, and what you say is sent to a third-party
+  AI provider purely to run it.
+- No pressure to answer anything; you can stop any time.
 """
 
 
 # --- helpers --------------------------------------------------------------
+def _wave():
+    return config.WAVES[st.session_state.wave_key]
+
+
 def _init():
     ss = st.session_state
+    ss.setdefault("wave_key", config.get_wave_key(st.query_params))
     ss.setdefault("step", "gate")
     ss.setdefault("authed", False)
     ss.setdefault("mcq", {})
     ss.setdefault("history", [])
     ss.setdefault("status", "continue")
-    ss.setdefault("session_id", None)
+    ss.setdefault("module", None)
+    ss.setdefault("track", None)
 
 
 def goto(step):
@@ -67,69 +104,103 @@ def goto(step):
 
 
 def restart():
-    keep = st.session_state.authed
+    keep_auth, keep_wave = st.session_state.authed, st.session_state.wave_key
     st.session_state.clear()
-    st.session_state.authed = keep
-    st.session_state.step = "landing" if keep else "gate"
+    st.session_state.authed = keep_auth
+    st.session_state.wave_key = keep_wave
+    st.session_state.step = "landing" if keep_auth else "gate"
+
+
+def module_name(wave, key):
+    if not key:
+        return None
+    if key in wave.get("modules", {}):
+        return wave["modules"][key]
+    for _track, mods in wave.get("track_modules", {}).items():
+        if key in mods:
+            return mods[key]
+    return key
+
+
+def next_after_interview(wave):
+    if wave["company_capture"]:
+        return "company"
+    return "snapshot" if wave["has_snapshot"] else "done"
 
 
 # --- steps ----------------------------------------------------------------
 def step_gate():
-    st.title("💬 AI & your business")
+    st.title("💬 " + _wave()["page_title"].split(" — ")[0])
     pc = app_passcode()
     if not pc:
         st.session_state.authed = True
-        goto("landing")
-        st.rerun()
+        goto("landing"); st.rerun()
     st.write("Please enter the access passcode you were given.")
     entered = st.text_input("Passcode", type="password")
     if st.button("Enter"):
         if entered == pc:
             st.session_state.authed = True
-            goto("landing")
-            st.rerun()
+            goto("landing"); st.rerun()
         else:
             st.error("Incorrect passcode.")
 
 
 def step_landing():
-    st.title("💬 AI & your business — a short conversation")
-    st.info(BANNER)
-    st.markdown(CONSENT)
+    wave = _wave()
+    st.title("💬 " + wave["page_title"])
+    st.info(wave["banner"])
+    st.markdown(build_consent(wave))
     st.caption("By clicking Start, you confirm you're happy to take part on this basis.")
     if st.button("Start", type="primary"):
-        goto("mcq")
-        st.rerun()
+        goto("mcq"); st.rerun()
 
 
 def step_mcq():
+    wave = _wave()
     st.title("A few quick questions before we start")
-    st.caption("These take a few taps and mean the conversation can go straight to "
-               "the interesting part.")
+    st.caption("These take a few taps and mean the conversation can go straight to the "
+               "interesting part.")
     answers = {}
     with st.form("mcq_form"):
-        for key, label, options, kind in config.MCQ_FIELDS:
+        for key, label, options, kind in wave["mcq"]:
             if kind == "radio":
                 answers[key] = st.radio(label, options, index=None)
-            else:
+            elif kind == "multiselect":
                 answers[key] = st.multiselect(label, options)
+            else:  # text
+                answers[key] = st.text_input(label)
         submitted = st.form_submit_button("Continue", type="primary")
     if submitted:
-        missing = [lbl for (k, lbl, o, kind) in config.MCQ_FIELDS
-                   if kind == "radio" and not answers.get(k)]
+        missing = [lbl for (k, lbl, o, kind) in wave["mcq"]
+                   if kind in ("radio", "text") and not answers.get(k)]
         if missing:
-            st.error("Please answer: " + ", ".join(missing))
-            return
+            st.error("Please answer: " + ", ".join(missing)); return
         st.session_state.mcq = answers
-        st.session_state.module = random.choice(config.MODULE_LETTERS)
-        goto("modality")
-        st.rerun()
+        # route/track + module assignment
+        track = None
+        if wave.get("route_flag"):
+            track = wave["route_flag"].get(answers.get("route_flag"))
+        st.session_state.track = track
+        st.session_state.module = _assign_module(wave, track)
+        goto("modality"); st.rerun()
+
+
+def _assign_module(wave, track):
+    if wave.get("modules"):
+        return random.choice(list(wave["modules"]))
+    if wave.get("track_modules"):
+        if track == "Both":
+            pool = list(wave["track_modules"]["A"]) + list(wave["track_modules"]["B"])
+        else:
+            pool = list(wave["track_modules"].get(track, {}))
+        return random.choice(pool) if pool else None
+    return None
 
 
 def step_modality():
     st.title("How would you like to talk to the interviewer?")
-    st.write("The real study uses **voice** — a spoken conversation. You can also "
-             "try it in **text** if you'd rather type or you're somewhere noisy.")
+    st.write("The real study uses **voice** — a spoken conversation. You can also try it "
+             "in **text** if you'd rather type or you're somewhere noisy.")
     c1, c2 = st.columns(2)
     if c1.button("🎙️ Voice conversation", use_container_width=True):
         _start_interview("voice")
@@ -140,12 +211,11 @@ def step_modality():
 def _start_interview(modality):
     ss = st.session_state
     ss.modality = modality
-    ss.system_prompt = interview.build_prompt(ss.mcq, ss.module)
+    ss.system_prompt = interview.build_prompt(_wave(), ss.mcq, ss.module, ss.track)
     ss.history = []
     ss.status = "continue"
     ss.last_audio = None
-    goto("interview")
-    st.rerun()
+    goto("interview"); st.rerun()
 
 
 def _generate_opening():
@@ -153,14 +223,12 @@ def _generate_opening():
     with st.spinner("Connecting you to the interviewer…"):
         if ss.modality == "text":
             text, status = interview.next_interviewer_turn(ss.system_prompt, ss.history)
-            ss.history.append({"role": "interviewer", "text": text})
-            ss.status = status
         else:
             import voice
             text, status, audio = voice.opening_turn(ss.system_prompt, ss.history)
-            ss.history.append({"role": "interviewer", "text": text})
             ss.last_audio = audio
-            ss.status = status
+        ss.history.append({"role": "interviewer", "text": text})
+        ss.status = status
     st.rerun()
 
 
@@ -178,8 +246,7 @@ def _respondent_audio(wav):
     ss = st.session_state
     import voice
     with st.spinner("Listening…"):
-        user_text, reply, status, audio = voice.respond_turn(
-            ss.system_prompt, ss.history, wav)
+        user_text, reply, status, audio = voice.respond_turn(ss.system_prompt, ss.history, wav)
     ss.history.append({"role": "respondent", "text": user_text})
     ss.history.append({"role": "interviewer", "text": reply})
     ss.last_audio = audio
@@ -189,10 +256,9 @@ def _respondent_audio(wav):
 
 def step_interview():
     ss = st.session_state
-    st.info(BANNER)
+    st.info(_wave()["banner"])
     if not ss.history:
-        _generate_opening()
-        return
+        _generate_opening(); return
 
     for turn in ss.history:
         role = "assistant" if turn["role"] == "interviewer" else "user"
@@ -211,8 +277,7 @@ def step_interview():
     if ss.status == "complete":
         st.success("That's the end of the interview — thank you.")
         if st.button("Continue", type="primary"):
-            goto("company")
-            st.rerun()
+            goto(next_after_interview(_wave())); st.rerun()
         return
 
     if ss.modality == "text":
@@ -220,7 +285,7 @@ def step_interview():
         if prompt:
             _respondent_text(prompt)
     else:
-        rec_key = f"rec_{len(ss.history)}"  # fresh recorder each turn
+        rec_key = f"rec_{len(ss.history)}"
         audio_val = st.audio_input(
             "Tap the microphone to record your answer, then tap it again to stop",
             key=rec_key)
@@ -238,50 +303,43 @@ def step_interview():
 
 def step_company():
     st.title("One optional last question")
-    st.write("To help us link what you've told us to anonymised, published business "
-             "data — never to identify you publicly — would you share your company's "
-             "Companies House registration number (the eight-character company "
-             "number)? Entirely optional.")
+    st.write("To help us link what you've told us to anonymised, published business data "
+             "— never to identify you publicly — would you share your company's Companies "
+             "House registration number? Entirely optional.")
     num = st.text_input("Company number (optional)")
-    st.caption("Don't have it to hand? The registered company name and postcode work "
-               "just as well. (This is a prototype — no need to enter anything real.)")
+    st.caption("Don't have it to hand? The registered name and postcode work just as well. "
+               "(This is a prototype — no need to enter anything real.)")
     c1, c2 = st.columns(2)
     if c1.button("Submit", type="primary"):
         st.session_state.company_number = num
-        goto("snapshot")
-        st.rerun()
+        goto("snapshot" if _wave()["has_snapshot"] else "done"); st.rerun()
     if c2.button("Skip"):
         st.session_state.company_number = ""
-        goto("snapshot")
-        st.rerun()
+        goto("snapshot" if _wave()["has_snapshot"] else "done"); st.rerun()
 
 
 def step_snapshot():
     ss = st.session_state
+    wave = _wave()
     if "snapshot_md" not in ss:
         with st.spinner("Preparing your personalised snapshot…"):
-            extracted = snap.extract(ss.history)
+            extracted = snap.extract(wave, ss.history)
             ss.extracted = extracted
-            ss.snapshot_md = snap.build_snapshot(ss.mcq, extracted)
+            ss.snapshot_md = snap.build_snapshot(wave, ss.mcq, extracted)
             ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
             try:
                 storage.save_session({
-                    "id": ss.get("session_id"),
-                    "modality": ss.modality,
-                    "module": ss.module,
-                    "mcq": ss.mcq,
+                    "wave": ss.wave_key, "modality": ss.modality,
+                    "module": ss.module, "track": ss.track, "mcq": ss.mcq,
                     "company_number": ss.get("company_number", ""),
-                    "history": ss.history,
-                    "extracted": extracted,
-                    "snapshot": ss.snapshot_md,
-                }, ts)
+                    "history": ss.history, "extracted": extracted,
+                    "snapshot": ss.snapshot_md}, ts)
             except Exception:
-                pass  # persistence is best-effort in the prototype
+                pass
     st.markdown(ss.snapshot_md)
     st.divider()
     if st.button("Finish"):
-        goto("done")
-        st.rerun()
+        goto("done"); st.rerun()
 
 
 def step_done():
@@ -293,14 +351,17 @@ def step_done():
 # --- sidebar --------------------------------------------------------------
 def sidebar():
     with st.sidebar:
+        wave = _wave()
         st.subheader("Prototype info")
-        st.caption(f"Instrument: {config.PROMPT_VERSION}")
+        st.caption(f"Wave: {wave['label']}")
+        st.caption(f"Instrument: {wave['prompt_version']}")
         ss = st.session_state
         if ss.get("modality"):
             st.caption(f"Modality: {ss.modality}")
+        if ss.get("track"):
+            st.caption(f"Track: {ss.track}")
         if ss.get("module"):
-            st.caption(f"Assigned module: {ss.module} — "
-                       f"{config.MODULE_NAMES[ss.module]}")
+            st.caption(f"Module: {ss.module} — {module_name(wave, ss.module)}")
         st.divider()
         st.button("↺ Restart", on_click=restart)
 
@@ -314,6 +375,7 @@ STEPS = {
 
 
 def main():
+    st.set_page_config(page_title="AI interview — prototype", page_icon="💬")
     _init()
     if st.session_state.authed:
         sidebar()
