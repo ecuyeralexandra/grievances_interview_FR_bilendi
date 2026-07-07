@@ -132,6 +132,13 @@ def next_after_interview(wave):
     return "snapshot" if wave["has_snapshot"] else "done"
 
 
+def live_available(wave):
+    """True when this wave has its own live-voice ElevenLabs agent configured.
+    Gated per-wave (wave['has_live']) so only waves with a matching agent offer the
+    fast spoken arm — worker/corporate never fall through to the firms agent."""
+    return bool(wave.get("has_live")) and bool(elevenlabs_agent_id())
+
+
 # --- steps ----------------------------------------------------------------
 def step_menu():
     st.title("💬 AI interview — prototype")
@@ -201,7 +208,12 @@ def step_mcq():
             track = wave["route_flag"].get(answers.get("route_flag"))
         st.session_state.track = track
         st.session_state.module = _assign_module(wave, track)
-        goto("modality"); st.rerun()
+        # Default to the fast spoken (live) arm where a live agent exists; the live
+        # screen offers a way to switch to text / classic voice.
+        if live_available(wave):
+            _start_interview("live_voice")
+        else:
+            goto("modality"); st.rerun()
 
 
 def _assign_module(wave, track):
@@ -220,13 +232,14 @@ def step_modality():
     st.title("How would you like to talk to the interviewer?")
     st.write("The real study uses **voice** — a spoken conversation. You can also try it "
              "in **text** if you'd rather type or you're somewhere noisy.")
-    # Live-voice (beta) only appears if an ElevenLabs agent is configured. When it
-    # isn't, the two original arms are shown exactly as before.
-    if elevenlabs_agent_id():
-        st.write("Or try **⚡ Live voice (beta)** — a faster, real-time spoken "
+    # Live-voice is the default (see step_mcq) where a matching agent exists; this
+    # screen is the fallback / "switch modality" chooser. Show the live option only
+    # when this wave actually has a live agent — worker/corporate get voice+text only.
+    if live_available(_wave()):
+        st.write("Or go back to **⚡ Live voice** — the faster, real-time spoken "
                  "conversation you can talk over and interrupt, like a phone call.")
         c1, c2, c3 = st.columns(3)
-        if c1.button("⚡ Live voice (beta)", use_container_width=True):
+        if c1.button("⚡ Live voice", use_container_width=True):
             _start_interview("live_voice")
         if c2.button("🎙️ Voice conversation", use_container_width=True):
             _start_interview("voice")
@@ -338,24 +351,25 @@ def step_interview():
 
 
 def step_live():
-    """Live-voice (beta) arm — real-time interruptible conversation via ElevenLabs,
-    with Claude as the interviewer. Runs alongside the other arms, unchanged."""
+    """Live-voice arm — real-time interruptible conversation via ElevenLabs, with
+    Claude as the interviewer. This is the DEFAULT modality where a live agent
+    exists; the other arms remain reachable via 'switch how you talk'."""
     ss = st.session_state
     wave = _wave()
     st.info(wave["banner"])
-    st.subheader("⚡ Live voice (beta)")
-    st.write("Tap **Start a call** in the panel below for a real-time spoken "
+    st.subheader("⚡ Live voice")
+    st.write("Tap **Start the interview** in the panel below for a real-time spoken "
              "conversation with the interviewer — you can talk over it and interrupt, "
              "just like a phone call. Allow microphone access when your browser asks.")
     import live_voice
     live_voice.render_widget(elevenlabs_agent_id(), wave, ss.mcq, ss.module, ss.track)
     st.divider()
-    st.caption("Beta: the live conversation runs on ElevenLabs with Claude as the "
-               "interviewer. The personalised snapshot isn't wired to this arm yet — "
-               "try the standard voice or text version to see the full journey.")
+    st.write("When the interviewer says you're done, tap the button below.")
+    if st.button("I've finished the conversation", type="primary"):
+        goto(next_after_interview(wave)); st.rerun()
     c1, c2 = st.columns(2)
-    if c1.button("I've finished", type="primary"):
-        goto("done"); st.rerun()
+    if c1.button("💬 Switch to typing / classic voice"):
+        goto("modality"); st.rerun()
     if c2.button("↺ Back to start"):
         restart(); st.rerun()
 
@@ -368,13 +382,17 @@ def step_company():
     num = st.text_input("Company number (optional)")
     st.caption("Don't have it to hand? The registered name and postcode work just as well. "
                "(This is a prototype — no need to enter anything real.)")
+    # The live arm has no locally-captured transcript yet, so the snapshot (which is
+    # built from it) is skipped for now — go straight to the thank-you.
+    ss = st.session_state
+    dest = "snapshot" if (_wave()["has_snapshot"] and ss.modality != "live_voice") else "done"
     c1, c2 = st.columns(2)
     if c1.button("Submit", type="primary"):
-        st.session_state.company_number = num
-        goto("snapshot" if _wave()["has_snapshot"] else "done"); st.rerun()
+        ss.company_number = num
+        goto(dest); st.rerun()
     if c2.button("Skip"):
-        st.session_state.company_number = ""
-        goto("snapshot" if _wave()["has_snapshot"] else "done"); st.rerun()
+        ss.company_number = ""
+        goto(dest); st.rerun()
 
 
 def step_snapshot():
@@ -402,8 +420,12 @@ def step_snapshot():
 
 
 def step_done():
+    ss = st.session_state
     st.title("Thank you 🙏")
     st.write("That's everything — thanks for trying the prototype.")
+    if ss.get("modality") == "live_voice":
+        st.caption("In the fast spoken version, the personalised snapshot isn't shown "
+                   "yet — it's coming. Try the typing or classic-voice version to see it.")
     st.button("Start again", on_click=restart)
 
 

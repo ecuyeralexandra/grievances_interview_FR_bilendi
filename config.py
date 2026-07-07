@@ -135,6 +135,11 @@ WAVES = {
         "has_snapshot": True,
         "snapshot_kind": "firm",
         "company_capture": True,
+        # This wave has a matching live-voice ElevenLabs agent (see live_voice.py /
+        # ELEVENLABS_AGENT_ID). When set + agent configured, the fast spoken arm is
+        # the DEFAULT modality. Worker/corporate omit this until they get their own
+        # agents, so their live arm stays off and they never run the firms interview.
+        "has_live": True,
         "page_title": "AI & your business — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
                    "interview technology for the Resolution Foundation–LSE study. "

@@ -86,6 +86,11 @@ def run():
     _json.dumps(dv)  # must be JSON-serialisable for the widget attribute
     check("live_voice dyn vars JSON-serialisable", True)
 
+    # live-arm gating: only firms has a matching agent, so only firms offers live voice
+    check("firms has_live", config.WAVES["firms"].get("has_live") is True)
+    check("worker no live agent", not config.WAVES["worker"].get("has_live"))
+    check("corporate no live agent", not config.WAVES["corporate"].get("has_live"))
+
     print("\nAll smoke checks passed.")
 
 
