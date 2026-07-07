@@ -39,6 +39,7 @@ Drop 2–3 if short; 1 is the one you cannot leave without.
 THEN ask for the number, anchored on pre-AI time (this is the individual task-exposure figure — the share of the work they *used to* spend time on that AI now touches):
 "Think back to how you did your job before AI came along. About how much of your time at work back then was spent doing tasks that AI now helps with — or now does for you?"
 - If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
+- If they give a rough band but sound like they could be sharper, invite precision without pushing: "If you can put a finer figure on that, go ahead — but roughly is completely fine."
 - Rough is fine — don't labour it.
 
 BRANCH — non-user (pre-interview flag = no / tried-it, or their answer shows AI hasn't really entered their work):

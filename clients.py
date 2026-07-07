@@ -40,10 +40,17 @@ def elevenlabs_key():
     return _secret("ELEVENLABS_API_KEY")
 
 
-def elevenlabs_agent_id():
-    """Agent id for the live-voice (beta) arm. Unset => the arm is hidden and the
-    existing record-transcribe-play voice arm is the only spoken option."""
-    return _secret("ELEVENLABS_AGENT_ID")
+def elevenlabs_agent_id(wave_key):
+    """Per-wave live-voice agent id. Each wave has its OWN ElevenLabs agent so the
+    correct interview runs for that wave — we never cross-fall-back between waves
+    (that would run one wave's interview on another). Firms also accepts the legacy
+    global ELEVENLABS_AGENT_ID for backward compatibility with the first deploy."""
+    v = _secret(f"ELEVENLABS_AGENT_ID_{wave_key.upper()}")
+    if v:
+        return v
+    if wave_key == "firms":
+        return _secret("ELEVENLABS_AGENT_ID")
+    return None
 
 
 def get_anthropic():

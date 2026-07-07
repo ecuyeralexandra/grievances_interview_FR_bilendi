@@ -135,10 +135,10 @@ WAVES = {
         "has_snapshot": True,
         "snapshot_kind": "firm",
         "company_capture": True,
-        # This wave has a matching live-voice ElevenLabs agent (see live_voice.py /
-        # ELEVENLABS_AGENT_ID). When set + agent configured, the fast spoken arm is
-        # the DEFAULT modality. Worker/corporate omit this until they get their own
-        # agents, so their live arm stays off and they never run the firms interview.
+        # has_live=True on ALL three waves: the fast spoken (live) arm is the DEFAULT
+        # modality wherever that wave's own agent id is configured (per-wave secret
+        # ELEVENLABS_AGENT_ID_<WAVE>; firms also accepts the legacy global one). Each
+        # wave points at its OWN ElevenLabs agent, so no wave runs another's interview.
         "has_live": True,
         "page_title": "AI & your business — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
@@ -158,6 +158,7 @@ WAVES = {
         "has_snapshot": True,
         "snapshot_kind": "worker",
         "company_capture": False,
+        "has_live": True,
         "page_title": "AI & your work — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
                    "interview technology for the Resolution Foundation–LSE study on "
@@ -183,6 +184,7 @@ WAVES = {
         "has_snapshot": False,         # employer gets aggregated read-out only
         "snapshot_kind": None,
         "company_capture": False,
+        "has_live": True,
         "page_title": "AI & your work — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
                    "interview technology for the Resolution Foundation–LSE study. "

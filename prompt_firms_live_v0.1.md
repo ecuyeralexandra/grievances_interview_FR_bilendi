@@ -62,9 +62,10 @@ ESTABLISH (aims — pursue the live ones):
   4. Whether it helped them grow (more customers, new products, exports) or mainly do the same with less.
 
 THEN ask for the one rough number (this single quantification is wanted, even though you otherwise avoid abstract self-assessment):
-"One rough number before we finish — think of a typical week across everyone in the business. Roughly what share of all those working hours now involve AI in some way?"
-- If they can't give a figure, offer the scale: none / under 10% / 10–30% / 30–60% / over 60%.
-- (This is the firm-level exposure figure; rough is fine — don't labour it.)
+"One rough number before we finish. Think back to how the business ran before AI — across everyone's time back then, about how much was spent on work that AI now helps with, or now does?"
+- If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
+- If they give a rough band but sound like they could be sharper, invite precision without pushing: "If you can put a finer figure on that, feel free — otherwise roughly is fine."
+- (Firm-level exposure — the share of the old, pre-AI workload AI now touches; rough is fine, don't labour it.)
 
 ### Soft close + invitation to continue (~15 seconds)
 Tell them that's the main thing you needed and it's genuinely useful. Then invite them to continue, making clear it's optional and they're otherwise done:

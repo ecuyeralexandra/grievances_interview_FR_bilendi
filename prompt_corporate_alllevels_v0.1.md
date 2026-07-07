@@ -34,8 +34,10 @@ ASK VERBATIM to open:
 "Thinking about the last week or two, was there a moment you used an AI tool for something at work? Walk me through it."
 ESTABLISH (one concrete instance, then widen): what exactly the task was — what THEY did vs what the TOOL did, and what happened to the output (used as-is / checked / reworked); how often; whether other tasks now involve AI; whether the organisation set it up and approved it or they started it themselves (gently: does the manager know).
 NON-USER branch: if AI hasn't really come into their work, say that's just as useful; ask what's behind it and where they could picture it fitting; then skip to the number.
-THEN the number:
-"Of all the work you do in a normal week, roughly what share now involves AI in some way?" (if they can't: none / under 10% / 10–30% / 30–60% / over 60%).
+THEN the number, anchored on pre-AI time (individual task-exposure — the share of the work they used to spend time on that AI now touches):
+"Think back to how you worked before AI came along. About how much of your time at work back then was spent doing tasks that AI now helps with — or now does for you?"
+- If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
+- If they give a rough band but could be sharper, invite precision without pushing: "If you can put a finer figure on that, go ahead — but roughly is fine."
 → go to STAGE 1 CLOSE.
 
 ### TRACK B core — Deciding it  (~9 min)  *(run if Track = B; for Both, run a compressed version and fold in the single most live Track A question)*

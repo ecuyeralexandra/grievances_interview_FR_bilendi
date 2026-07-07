@@ -132,11 +132,10 @@ def next_after_interview(wave):
     return "snapshot" if wave["has_snapshot"] else "done"
 
 
-def live_available(wave):
-    """True when this wave has its own live-voice ElevenLabs agent configured.
-    Gated per-wave (wave['has_live']) so only waves with a matching agent offer the
-    fast spoken arm — worker/corporate never fall through to the firms agent."""
-    return bool(wave.get("has_live")) and bool(elevenlabs_agent_id())
+def live_available(wave, wave_key):
+    """True when this wave both intends to use live voice (wave['has_live']) AND has
+    its own agent configured. Per-wave agent id, so no wave runs another's interview."""
+    return bool(wave.get("has_live")) and bool(elevenlabs_agent_id(wave_key))
 
 
 # --- steps ----------------------------------------------------------------
@@ -209,8 +208,8 @@ def step_mcq():
         st.session_state.track = track
         st.session_state.module = _assign_module(wave, track)
         # Default to the fast spoken (live) arm where a live agent exists; the live
-        # screen offers a way to switch to text / classic voice.
-        if live_available(wave):
+        # screen offers a way to switch to text.
+        if live_available(wave, st.session_state.wave_key):
             _start_interview("live_voice")
         else:
             goto("modality"); st.rerun()
@@ -230,27 +229,20 @@ def _assign_module(wave, track):
 
 def step_modality():
     st.title("How would you like to talk to the interviewer?")
-    st.write("The real study uses **voice** — a spoken conversation. You can also try it "
-             "in **text** if you'd rather type or you're somewhere noisy.")
-    # Live-voice is the default (see step_mcq) where a matching agent exists; this
-    # screen is the fallback / "switch modality" chooser. Show the live option only
-    # when this wave actually has a live agent — worker/corporate get voice+text only.
-    if live_available(_wave()):
-        st.write("Or go back to **⚡ Live voice** — the faster, real-time spoken "
-                 "conversation you can talk over and interrupt, like a phone call.")
-        c1, c2, c3 = st.columns(3)
+    st.write("The study is a **spoken** conversation. You can also do it in **text** if "
+             "you'd rather type or you're somewhere noisy.")
+    # Live voice is the default (see step_mcq); this screen is the "switch how you
+    # talk" fallback. The slow record-transcribe-play voice arm is retired — we only
+    # offer the fast live arm (where a matching agent exists) and text.
+    wave = _wave()
+    if live_available(wave, st.session_state.wave_key):
+        c1, c2 = st.columns(2)
         if c1.button("⚡ Live voice", use_container_width=True):
             _start_interview("live_voice")
-        if c2.button("🎙️ Voice conversation", use_container_width=True):
-            _start_interview("voice")
-        if c3.button("⌨️ Text conversation", use_container_width=True):
-            _start_interview("text")
-    else:
-        c1, c2 = st.columns(2)
-        if c1.button("🎙️ Voice conversation", use_container_width=True):
-            _start_interview("voice")
         if c2.button("⌨️ Text conversation", use_container_width=True):
             _start_interview("text")
+    elif st.button("⌨️ Text conversation", use_container_width=True):
+        _start_interview("text")
 
 
 def _start_interview(modality):
@@ -362,13 +354,16 @@ def step_live():
              "conversation with the interviewer — you can talk over it and interrupt, "
              "just like a phone call. Allow microphone access when your browser asks.")
     import live_voice
-    live_voice.render_widget(elevenlabs_agent_id(), wave, ss.mcq, ss.module, ss.track)
+    live_voice.render_widget(elevenlabs_agent_id(ss.wave_key), wave, ss.mcq, ss.module, ss.track)
     st.divider()
     st.write("When the interviewer says you're done, tap the button below.")
     if st.button("I've finished the conversation", type="primary"):
-        goto(next_after_interview(wave)); st.rerun()
+        # Live arm has no locally-captured transcript, so skip the snapshot for every
+        # wave: go to the promised on-screen end question (company number) if this
+        # wave has one, else straight to the thank-you.
+        goto("company" if wave["company_capture"] else "done"); st.rerun()
     c1, c2 = st.columns(2)
-    if c1.button("💬 Switch to typing / classic voice"):
+    if c1.button("💬 Switch to typing"):
         goto("modality"); st.rerun()
     if c2.button("↺ Back to start"):
         restart(); st.rerun()

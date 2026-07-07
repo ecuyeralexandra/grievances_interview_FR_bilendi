@@ -86,10 +86,14 @@ def run():
     _json.dumps(dv)  # must be JSON-serialisable for the widget attribute
     check("live_voice dyn vars JSON-serialisable", True)
 
-    # live-arm gating: only firms has a matching agent, so only firms offers live voice
-    check("firms has_live", config.WAVES["firms"].get("has_live") is True)
-    check("worker no live agent", not config.WAVES["worker"].get("has_live"))
-    check("corporate no live agent", not config.WAVES["corporate"].get("has_live"))
+    # all three waves default to fast (live) speech when their agent id is configured
+    check("all waves intend live",
+          all(config.WAVES[w].get("has_live") for w in ("firms", "worker", "corporate")))
+    # per-wave agent-id resolution never cross-falls-back (worker/corporate -> None
+    # unless their own secret is set); firms accepts the legacy global id
+    import clients
+    check("worker agent id isolated (no env)", clients.elevenlabs_agent_id("worker") is None)
+    check("corporate agent id isolated (no env)", clients.elevenlabs_agent_id("corporate") is None)
 
     print("\nAll smoke checks passed.")
 
