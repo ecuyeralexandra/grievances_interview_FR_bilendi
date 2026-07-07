@@ -10,9 +10,10 @@ interruptible — the thing Streamlit's play-a-finished-clip loop structurally c
 
 The interview instrument and the respondent's pre-interview context are carried into
 the agent as *dynamic variables* set at conversation start, so the same guide drives
-this arm as the text / slow-voice arms. The agent's own system prompt (set once in
-the ElevenLabs dashboard) references these same variable names:
-    {{partner}} {{captured_vars}} {{module}} {{module_letter}} {{track}}
+this arm as the text / slow-voice arms. Keys are UPPERCASE to match the placeholders
+in the prompt files verbatim ({{PARTNER}}, {{CAPTURED_VARS}}, {{MODULE_LETTER}}, …),
+so the agent's dashboard prompt can be a near-verbatim paste of the bundled guide:
+    {{PARTNER}} {{CAPTURED_VARS}} {{MODULE_LETTER}} {{MODULE}} {{TRACK}}
 
 Requires an agent created in the ElevenLabs dashboard (LLM = Claude Sonnet, voice =
 the British "Alice") and its id in secret ELEVENLABS_AGENT_ID. When that secret is
@@ -40,12 +41,12 @@ def _dynamic_variables(wave, mcq, module_key, track):
     text/voice arms. Partner stays generic (de-identified), matching config."""
     partner = wave.get("partner") or wave.get("partner_short") or "the research team"
     return {
-        "partner": partner,
-        "captured_vars": config.render_captured_vars(wave, mcq),
-        "module": module_key or "",
-        "module_letter": module_key or "",
-        "track": track or "",
-        "instrument": wave.get("prompt_version", ""),
+        "PARTNER": partner,
+        "CAPTURED_VARS": config.render_captured_vars(wave, mcq),
+        "MODULE_LETTER": module_key or "",
+        "MODULE": module_key or "",
+        "TRACK": track or "",
+        "INSTRUMENT": wave.get("prompt_version", ""),
     }
 
 

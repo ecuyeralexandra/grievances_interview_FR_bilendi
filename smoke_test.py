@@ -79,10 +79,10 @@ def run():
     import json as _json
     import live_voice
     dv = live_voice._dynamic_variables(firms, MCQ["firms"], "B", None)
-    check("live_voice dyn vars keys",
-          {"partner", "captured_vars", "module", "track"} <= set(dv))
-    check("live_voice partner de-identified", dv["partner"] == "the organisation that invited you")
-    check("live_voice module carried", dv["module"] == "B")
+    check("live_voice dyn vars keys (uppercase, match prompt placeholders)",
+          {"PARTNER", "CAPTURED_VARS", "MODULE_LETTER", "MODULE", "TRACK"} <= set(dv))
+    check("live_voice partner de-identified", dv["PARTNER"] == "the organisation that invited you")
+    check("live_voice module carried", dv["MODULE_LETTER"] == "B")
     _json.dumps(dv)  # must be JSON-serialisable for the widget attribute
     check("live_voice dyn vars JSON-serialisable", True)
 
