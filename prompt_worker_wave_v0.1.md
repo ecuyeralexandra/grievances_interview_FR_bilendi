@@ -36,10 +36,10 @@ ESTABLISH, in priority order (pursue whichever their last answer makes live):
   3. Employer-sanctioned or self-started — and, gently, does the manager know; anything they use AI for that wouldn't show up in any official record.
 Drop 2–3 if short; 1 is the one you cannot leave without.
 
-THEN ask for the number:
-"Of all the work you do in a normal week, roughly what share now involves AI in some way — AI doing part of it, or you doing it with AI's help?"
-- If it helps them anchor: "Think back to how you did the job before AI — of what you spent time on then, how much is now done with, or handed to, AI?"
-- If they can't give a figure, offer: none / under 10% / 10–30% / 30–60% / over 60%.
+THEN ask for the number, anchored on pre-AI time (this is the individual task-exposure figure — the share of the work they *used to* spend time on that AI now touches):
+"Think back to how you did your job before AI came along. About how much of your time at work back then was spent doing tasks that AI now helps with — or now does for you?"
+- If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
+- Rough is fine — don't labour it.
 
 BRANCH — non-user (pre-interview flag = no / tried-it, or their answer shows AI hasn't really entered their work):
 Don't push for an instance — say their experience is just as useful; ask what's behind it (tried and stopped / not for them / not allowed / just hasn't come up) and where they could picture it fitting. If they're not confident with AI, don't presume they are — ask what's made it hard and what would help. Then ask the number as "what share, if any," cover Topic 3 reframed as "why not," and go to Topic 5.
