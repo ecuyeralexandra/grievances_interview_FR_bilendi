@@ -40,6 +40,12 @@ def elevenlabs_key():
     return _secret("ELEVENLABS_API_KEY")
 
 
+def elevenlabs_agent_id():
+    """Agent id for the live-voice (beta) arm. Unset => the arm is hidden and the
+    existing record-transcribe-play voice arm is the only spoken option."""
+    return _secret("ELEVENLABS_AGENT_ID")
+
+
 def get_anthropic():
     from anthropic import Anthropic
     key = anthropic_key()

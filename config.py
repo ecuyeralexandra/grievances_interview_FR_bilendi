@@ -4,9 +4,14 @@ Now WAVE-AWARE: one app serves three interview waves, selected by a ?wave=
 query parameter (default "firms"). Each wave is a dict in WAVES with its own
 prompt, pre-interview MCQs, consent text, module logic and snapshot behaviour.
 
-- firms     -> cross-section of firms (BCC). Default; the live BCC link.
+- firms     -> cross-section of firms (business-membership partners). Default link.
 - worker    -> cross-section of workers (Prolific / RF colleague testing).
-- corporate -> corporate partner all-levels (NatWest), route-flagged Track A/B.
+- corporate -> corporate partner all-levels, route-flagged Track A/B.
+
+Partner names are deliberately NOT baked into participant-facing text: one link
+per wave is shared with several partners (e.g. firms with more than one business
+body; corporate with more than one employer), and we don't broadcast partner
+names. All partner references shown to respondents use generic wording.
 """
 from pathlib import Path
 
@@ -115,9 +120,9 @@ _BANNER_TAIL = ("Please don't enter real confidential information — treat it a
 
 WAVES = {
     "firms": {
-        "label": "Cross-section of firms (BCC)",
-        "partner": "the British Chambers of Commerce",
-        "partner_short": "BCC",
+        "label": "Cross-section of firms",
+        "partner": "the organisation that invited you",
+        "partner_short": "the research team",
         "prompt": "prompt_firms_crosssection_SHORT_v0.5.md",
         "prompt_version": "firms_crosssection_SHORT v0.5",
         "mcq": FIRM_MCQ,
@@ -132,8 +137,8 @@ WAVES = {
         "company_capture": True,
         "page_title": "AI & your business — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
-                   "interview technology for the Resolution Foundation–LSE study, "
-                   "shared with the British Chambers of Commerce. " + _BANNER_TAIL),
+                   "interview technology for the Resolution Foundation–LSE study. "
+                   + _BANNER_TAIL),
     },
     "worker": {
         "label": "Cross-section of workers",
@@ -154,9 +159,9 @@ WAVES = {
                    "AI at work. " + _BANNER_TAIL),
     },
     "corporate": {
-        "label": "Corporate partner, all levels (NatWest)",
-        "partner": "NatWest",
-        "partner_short": "NatWest",
+        "label": "Corporate partner (all levels)",
+        "partner": "your organisation",
+        "partner_short": "your organisation",
         "prompt": "prompt_corporate_alllevels_v0.1.md",
         "prompt_version": "corporate_alllevels_TWOSTAGE v0.5",
         "mcq": CORP_MCQ,
@@ -175,10 +180,10 @@ WAVES = {
         "company_capture": False,
         "page_title": "AI & your work — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
-                   "interview technology for the Resolution Foundation–LSE study, "
-                   "shared with NatWest. Your individual answers would be confidential "
-                   "to the research team — NatWest would see only an aggregated, "
-                   "anonymised summary. " + _BANNER_TAIL),
+                   "interview technology for the Resolution Foundation–LSE study. "
+                   "Your individual answers would be confidential to the research "
+                   "team — your employer would see only an aggregated, anonymised "
+                   "summary. " + _BANNER_TAIL),
     },
 }
 

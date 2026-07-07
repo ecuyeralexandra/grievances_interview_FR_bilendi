@@ -35,7 +35,7 @@ def run():
     p = interview.build_prompt(firms, MCQ["firms"], "B", None)
     check("firms prompt starts at ROLE", p.startswith("## 1. ROLE"))
     check("firms no unresolved placeholders", "{{" not in p)
-    check("firms partner substituted", "British Chambers of Commerce" in p)
+    check("firms partner substituted (de-identified)", "the organisation that invited you" in p)
     check("firms module injected", "Module B only" in p)
     check("firms captured vars", "Professional / business services" in p)
 
@@ -50,7 +50,7 @@ def run():
     pc = interview.build_prompt(corp, MCQ["corporate"], "B1", "B")
     check("corp prompt starts at ROLE", pc.startswith("## 1. ROLE"))
     check("corp no unresolved placeholders", "{{" not in pc)
-    check("corp partner NatWest", "NatWest" in pc)
+    check("corp partner substituted (de-identified)", "your organisation" in pc)
     check("corp track injected", "Track B" in pc)
     check("corp module injected", "Module B1" in pc)
     check("corp route_flag maps", corp["route_flag"]["For a team, function or wider"] == "B")
@@ -74,6 +74,17 @@ def run():
     wsnap = snap.build_snapshot(worker, MCQ["worker"], wex)
     check("worker snapshot roles-like-yours", "roles like yours" in wsnap)
     check("corporate has no snapshot", config.WAVES["corporate"]["has_snapshot"] is False)
+
+    # live-voice (beta) dynamic variables — well-formed and carry per-respondent context
+    import json as _json
+    import live_voice
+    dv = live_voice._dynamic_variables(firms, MCQ["firms"], "B", None)
+    check("live_voice dyn vars keys",
+          {"partner", "captured_vars", "module", "track"} <= set(dv))
+    check("live_voice partner de-identified", dv["partner"] == "the organisation that invited you")
+    check("live_voice module carried", dv["module"] == "B")
+    _json.dumps(dv)  # must be JSON-serialisable for the widget attribute
+    check("live_voice dyn vars JSON-serialisable", True)
 
     print("\nAll smoke checks passed.")
 

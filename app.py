@@ -1,11 +1,13 @@
 """CAS prototype — wave-aware Streamlit front-end.
 
 One deployment serves three interview waves via a ?wave= query parameter:
-  (default / ?wave=firms)  cross-section of firms (BCC)
+  (default / ?wave=firms)  cross-section of firms (business-membership partners)
   ?wave=worker             cross-section of workers (Prolific / RF testing)
-  ?wave=corporate          corporate partner all-levels (NatWest), Track A/B
+  ?wave=corporate          corporate partner all-levels, Track A/B
 
-Interviewer: Claude Sonnet 5. Voice: OpenAI transcribe + ElevenLabs TTS.
+Interviewer: Claude Sonnet 5. Voice arms: (1) record→OpenAI transcribe→Claude→
+ElevenLabs TTS (slow, cheap, always on); (2) live-voice beta — ElevenLabs Agents
+streaming with Claude, shown only when ELEVENLABS_AGENT_ID is set.
 Run locally:  streamlit run app.py   (add ?wave=worker etc. to the URL)
 """
 import hashlib
@@ -18,7 +20,7 @@ import config
 import interview
 import snapshot as snap
 import storage
-from clients import wave_passcode
+from clients import elevenlabs_agent_id, wave_passcode
 
 
 # --- wave-specific consent text -------------------------------------------
@@ -218,20 +220,37 @@ def step_modality():
     st.title("How would you like to talk to the interviewer?")
     st.write("The real study uses **voice** — a spoken conversation. You can also try it "
              "in **text** if you'd rather type or you're somewhere noisy.")
-    c1, c2 = st.columns(2)
-    if c1.button("🎙️ Voice conversation", use_container_width=True):
-        _start_interview("voice")
-    if c2.button("⌨️ Text conversation", use_container_width=True):
-        _start_interview("text")
+    # Live-voice (beta) only appears if an ElevenLabs agent is configured. When it
+    # isn't, the two original arms are shown exactly as before.
+    if elevenlabs_agent_id():
+        st.write("Or try **⚡ Live voice (beta)** — a faster, real-time spoken "
+                 "conversation you can talk over and interrupt, like a phone call.")
+        c1, c2, c3 = st.columns(3)
+        if c1.button("⚡ Live voice (beta)", use_container_width=True):
+            _start_interview("live_voice")
+        if c2.button("🎙️ Voice conversation", use_container_width=True):
+            _start_interview("voice")
+        if c3.button("⌨️ Text conversation", use_container_width=True):
+            _start_interview("text")
+    else:
+        c1, c2 = st.columns(2)
+        if c1.button("🎙️ Voice conversation", use_container_width=True):
+            _start_interview("voice")
+        if c2.button("⌨️ Text conversation", use_container_width=True):
+            _start_interview("text")
 
 
 def _start_interview(modality):
     ss = st.session_state
     ss.modality = modality
-    ss.system_prompt = interview.build_prompt(_wave(), ss.mcq, ss.module, ss.track)
     ss.history = []
     ss.status = "continue"
     ss.last_audio = None
+    if modality == "live_voice":
+        # The ElevenLabs agent carries its own system prompt; we only pass context
+        # (already in session_state) as dynamic variables in step_live.
+        goto("live"); st.rerun(); return
+    ss.system_prompt = interview.build_prompt(_wave(), ss.mcq, ss.module, ss.track)
     goto("interview"); st.rerun()
 
 
@@ -318,6 +337,29 @@ def step_interview():
             _respondent_text(fb)
 
 
+def step_live():
+    """Live-voice (beta) arm — real-time interruptible conversation via ElevenLabs,
+    with Claude as the interviewer. Runs alongside the other arms, unchanged."""
+    ss = st.session_state
+    wave = _wave()
+    st.info(wave["banner"])
+    st.subheader("⚡ Live voice (beta)")
+    st.write("Tap **Start a call** in the panel below for a real-time spoken "
+             "conversation with the interviewer — you can talk over it and interrupt, "
+             "just like a phone call. Allow microphone access when your browser asks.")
+    import live_voice
+    live_voice.render_widget(elevenlabs_agent_id(), wave, ss.mcq, ss.module, ss.track)
+    st.divider()
+    st.caption("Beta: the live conversation runs on ElevenLabs with Claude as the "
+               "interviewer. The personalised snapshot isn't wired to this arm yet — "
+               "try the standard voice or text version to see the full journey.")
+    c1, c2 = st.columns(2)
+    if c1.button("I've finished", type="primary"):
+        goto("done"); st.rerun()
+    if c2.button("↺ Back to start"):
+        restart(); st.rerun()
+
+
 def step_company():
     st.title("One optional last question")
     st.write("To help us link what you've told us to anonymised, published business data "
@@ -386,7 +428,7 @@ def sidebar():
 # --- router ---------------------------------------------------------------
 STEPS = {
     "menu": step_menu, "gate": step_gate, "landing": step_landing, "mcq": step_mcq,
-    "modality": step_modality, "interview": step_interview,
+    "modality": step_modality, "interview": step_interview, "live": step_live,
     "company": step_company, "snapshot": step_snapshot, "done": step_done,
 }
 
