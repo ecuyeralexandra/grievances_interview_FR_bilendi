@@ -143,6 +143,7 @@ def step_menu():
     st.title("💬 AI interview — prototype")
     st.write("A working demo of the AI interview technology for the Resolution "
              "Foundation–LSE study. **Choose the version you have a passcode for:**")
+    st.caption("🧪 test edit by Charlie — safe to ignore")
     for key, wave in config.WAVES.items():
         if st.button(wave["label"], use_container_width=True, key=f"menu_{key}"):
             st.session_state.wave_key = key
