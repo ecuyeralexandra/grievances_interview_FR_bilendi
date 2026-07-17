@@ -47,11 +47,11 @@ use compares with similar firms.** Before you start:
 """
     if wave["snapshot_kind"] == "worker":
         return """
-Thanks for taking part. This is a short spoken conversation with an AI interviewer
-about how AI is, or isn't, showing up in your work. There are no right answers —
-we're interested in your actual experience. **Complete the conversation and we'll
-show you a short snapshot of how your AI use compares with workers in similar roles.**
-Before you start:
+Thanks for taking part. We're trying something new here — a short spoken conversation
+with an AI interviewer, to help us understand how AI is, or isn't, showing up in your
+work. There are no right answers — we're interested in your actual experience.
+**Complete the conversation and we'll show you a short snapshot of how your AI use
+compares with workers in similar roles.** Before you start:
 
 - It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so
   we can check the transcript, then deleted; after that only the **anonymised**
@@ -65,10 +65,10 @@ Before you start:
 """
     # corporate
     return f"""
-Thanks for taking part — and thanks to {p} for inviting you. This is a short spoken
-conversation with an AI interviewer about how AI is, or isn't, changing your work.
-There are no right answers. Before you start, a few things about how your answers are
-protected:
+Thanks for taking part — and thanks to {p} for inviting you. We're trying something
+new here — a short spoken conversation with an AI interviewer, to help us understand
+how AI is, or isn't, changing your work. There are no right answers. Before you
+start, a few things about how your answers are protected:
 
 - **Your answers are confidential to the research team and are never attributed to
   you.** {p} does **not** see your individual answers or transcript — only an
