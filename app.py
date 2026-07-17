@@ -28,11 +28,12 @@ def build_consent(wave):
     p = wave.get("partner")
     if wave["snapshot_kind"] == "firm":
         return f"""
-Thanks for taking part — and thanks to {p} for the introduction. This is a short
-(about ten-minute) spoken conversation with an AI interviewer about how AI is, or
-isn't, changing how your business works. There are no right answers. **Complete the
-conversation and we'll show you a short personalised snapshot of how your firm's AI
-use compares with similar firms.** Before you start:
+Thanks for taking part — and thanks to {p} for the introduction. We're trying
+something new here — a short (about ten-minute) spoken conversation with an AI
+interviewer, to help us understand how AI is, or isn't, changing how your business
+works. There are no right answers. **Complete the conversation and we'll show you a
+short personalised snapshot of how your firm's AI use compares with similar firms.**
+Before you start:
 
 - It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so
   we can check the transcript, then deleted; after that only the **anonymised**
