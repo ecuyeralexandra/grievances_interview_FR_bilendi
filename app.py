@@ -159,15 +159,16 @@ def step_gate():
         st.session_state.authed = True
         goto("landing"); st.rerun()
     st.write("Please enter the passcode for this version.")
-    entered = st.text_input("Passcode", type="password")
-    c1, c2 = st.columns([1, 3])
-    if c1.button("Enter", type="primary"):
+    with st.form("passcode_form"):
+        entered = st.text_input("Passcode", type="password")
+        submitted = st.form_submit_button("Enter", type="primary")
+    if submitted:
         if entered == pc:
             st.session_state.authed = True
             goto("landing"); st.rerun()
         else:
             st.error("Incorrect passcode for this version.")
-    if c2.button("← Back to menu"):
+    if st.button("← Back to menu"):
         restart(); st.rerun()
 
 
@@ -326,6 +327,8 @@ def step_interview():
         prompt = st.chat_input("Your answer")
         if prompt:
             _respondent_text(prompt)
+        if st.button("Finish interview"):
+            goto(next_after_interview(_wave())); st.rerun()
     else:
         rec_key = f"rec_{len(ss.history)}"
         audio_val = st.audio_input(
@@ -349,22 +352,21 @@ def step_live():
     exists; the other arms remain reachable via 'switch how you talk'."""
     ss = st.session_state
     wave = _wave()
-    st.info(wave["banner"])
-    st.subheader("⚡ Live voice")
-    st.write("Tap **Start the interview** in the panel below for a real-time spoken "
-             "conversation with the interviewer — you can talk over it and interrupt, "
-             "just like a phone call. Allow microphone access when your browser asks.")
+    st.caption(wave["banner"])
+    st.write("**Tap Start the interview below** for a real-time spoken conversation — "
+             "you can talk over it and interrupt, just like a phone call. Allow "
+             "microphone access when your browser asks. **When you're done, come back "
+             "to this page and tap the finish button underneath the call.**")
     import live_voice
     live_voice.render_widget(elevenlabs_agent_id(ss.wave_key), wave, ss.mcq, ss.module, ss.track)
-    st.divider()
-    st.write("When the interviewer says you're done, tap the button below.")
+    st.warning("⬆ When the interviewer says you're done, tap the button below to continue.")
     if st.button("I've finished the conversation", type="primary"):
         # Live arm has no locally-captured transcript, so skip the snapshot for every
         # wave: go to the promised on-screen end question (company number) if this
         # wave has one, else straight to the thank-you.
         goto("company" if wave["company_capture"] else "done"); st.rerun()
     c1, c2 = st.columns(2)
-    if c1.button("💬 Switch to typing"):
+    if c1.button("💬 Switch to typing (this restarts the interview)"):
         goto("modality"); st.rerun()
     if c2.button("↺ Back to start"):
         restart(); st.rerun()

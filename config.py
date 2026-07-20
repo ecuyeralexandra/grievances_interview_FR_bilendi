@@ -77,11 +77,11 @@ TENURE = ["Under 1 year", "1–2 years", "3–5 years", "6–10 years", "10+ yea
 FIRM_MCQ = [
     ("role", "Your role", ["Owner", "Director", "Senior manager", "Other"], "radio"),
     ("employees", "Number of employees",
-     ["Just me", "1–9", "10–49", "50–249", "250+"], "radio"),
+     ["0–9 (including just me / no employees)", "10–49", "50–249", "250+"], "radio"),
     ("sector", "Sector", SECTORS, "radio"),
     ("main_market", "Main market",
      ["Mainly consumers", "Mainly other businesses", "A mix", "We export"], "radio"),
-    ("region", "UK region / nation", REGIONS, "radio"),
+    ("region", "UK region / nation (where your business is based)", REGIONS, "radio"),
     ("business_age", "How long the business has been going",
      ["Under 2 years", "2–5 years", "5–20 years", "20+ years"], "radio"),
     ("ai_use", "Does your business use AI in any part of how it runs?", AI_USE_FIRM, "radio"),
