@@ -22,65 +22,59 @@ import snapshot as snap
 import storage
 from clients import elevenlabs_agent_id, wave_passcode
 
+APP_VERSION = "v0.2"
+
 
 # --- wave-specific consent text -------------------------------------------
 def build_consent(wave):
     p = wave.get("partner")
     if wave["snapshot_kind"] == "firm":
         return f"""
-Thanks for taking part — and thanks to {p} for the introduction. We're trying
-something new here — a short (about ten-minute) spoken conversation with an AI
-interviewer, to help us understand how AI is, or isn't, changing how your business
-works. There are no right answers. **Complete the conversation and we'll show you a
-short personalised snapshot of how your firm's AI use compares with similar firms.**
-Before you start:
+Thanks for taking part — and thanks to {p} for the introduction. This is a short
+(about ten-minute) spoken conversation with an AI interviewer, to help us understand
+how AI is, or isn't, changing how your business works. There are no right answers.
+**Complete the conversation for a chance to see a short personalised snapshot of how
+your firm's AI use compares with similar firms.** Before you start:
 
-- It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so
-  we can check the transcript, then deleted; after that only the **anonymised**
-  transcript is kept, with your name, firm and any identifying details removed.
-- It feeds a published research report. We may quote, but everything is anonymised —
-  **your firm is not identified in any public output**.
-- The anonymised transcript may also be shared with {p} for their own research.
-- It's processed by a third-party AI provider purely to run this interview.
+- We'll delete the audio recording as soon as we've checked it against the
+  transcript — at the latest by April 2027. After that, only the **anonymised**
+  transcript is kept.
+- Your responses are confidential to the research team, and this conversation is
+  powered by third-party AI technology — used only to run the interview itself.
+- We may quote in the published report, and the anonymised transcript may also be
+  shared with {p} for their own research — but nothing will identify you or your firm.
 - No pressure to answer anything; you can stop any time.
-- At the very end we'll ask — optionally — for a company number, only so the research
-  team can link what you tell us to anonymised published business data.
 """
     if wave["snapshot_kind"] == "worker":
         return """
-Thanks for taking part. We're trying something new here — a short spoken conversation
-with an AI interviewer, to help us understand how AI is, or isn't, showing up in your
-work. There are no right answers — we're interested in your actual experience.
-**Complete the conversation and we'll show you a short snapshot of how your AI use
-compares with workers in similar roles.** Before you start:
+Thanks for taking part. This is a short spoken conversation with an AI interviewer,
+to help us understand how AI is, or isn't, showing up in your work. There are no
+right answers — we're interested in your actual experience. Before you start:
 
-- It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so
-  we can check the transcript, then deleted; after that only the **anonymised**
+- We'll delete the audio recording as soon as we've checked it against the
+  transcript — at the latest by April 2027. After that, only the **anonymised**
   transcript is kept, seen by the research team alone.
-- It feeds a published research report. We may quote, but everything is anonymised —
-  **nothing identifies you or your employer**.
-- **Your responses are confidential to the research team and are not shared with your
-  employer.**
-- It's processed by a third-party AI provider purely to run this interview.
+- Your responses are confidential to the research team, not shared with your
+  employer, and this conversation is powered by third-party AI technology — used
+  only to run the interview itself. We may quote in the published report, but
+  nothing will identify you or your employer.
 - No pressure to answer anything; you can stop any time.
 """
     # corporate
     return f"""
-Thanks for taking part — and thanks to {p} for inviting you. We're trying something
-new here — a short spoken conversation with an AI interviewer, to help us understand
-how AI is, or isn't, changing your work. There are no right answers. Before you
-start, a few things about how your answers are protected:
+Thanks for taking part — and thanks to {p} for inviting you. This is a short spoken
+conversation with an AI interviewer, to help us understand how AI is, or isn't,
+changing your work. There are no right answers. Before you start:
 
-- **Your answers are confidential to the research team and are never attributed to
-  you.** {p} does **not** see your individual answers or transcript — only an
-  **aggregated, anonymised summary** of what people across the workforce say, with
-  nothing that could identify you.
-- **Nothing you say goes to your manager, or to anyone in {p} on an individual basis.**
-- It's a spoken conversation. The audio is kept securely for up to **[N] weeks** so we
-  can check the transcript, then deleted; after that only the **anonymised** transcript
-  is kept, seen by the research team alone.
-- The interview is run by an AI interviewer, and what you say is sent to a third-party
-  AI provider purely to run it.
+- We'll delete the audio recording as soon as we've checked it against the
+  transcript — at the latest by April 2027. After that, only the **anonymised**
+  transcript is kept, seen by the research team alone.
+- Your responses are confidential to the research team and never attributed to
+  you — nothing goes to your manager or anyone at {p} individually, only an
+  aggregated, anonymised summary. This conversation is powered by third-party AI
+  technology — used only to run the interview itself.
+- We may quote in the published report, but nothing will identify you or your
+  employer.
 - No pressure to answer anything; you can stop any time.
 """
 
@@ -153,7 +147,7 @@ def step_menu():
 def step_gate():
     wave = _wave()
     st.title("💬 " + wave["page_title"].split(" — ")[0])
-    st.caption(f"Version: {wave['label']}")
+    st.caption(f"Version: {wave['label']} · {APP_VERSION}")
     pc = wave_passcode(st.session_state.wave_key)
     if not pc:
         st.session_state.authed = True
@@ -432,6 +426,7 @@ def sidebar():
     with st.sidebar:
         wave = _wave()
         st.subheader("Prototype info")
+        st.caption(f"Build: {APP_VERSION}")
         st.caption(f"Wave: {wave['label']}")
         st.caption(f"Instrument: {wave['prompt_version']}")
         ss = st.session_state
