@@ -54,7 +54,10 @@ def render_widget(agent_id, wave, mcq, module_key, track, height=620):
     """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
 
     dynamic-variables is passed as an HTML-escaped JSON string so free-text MCQ
-    answers containing quotes/ampersands can't break the attribute."""
+    answers containing quotes/ampersands can't break the attribute.
+
+    No transcript display on the widget itself — decided against it (parked, not
+    proceeding for now); this stays a plain audio-only embed."""
     dyn = html.escape(json.dumps(_dynamic_variables(wave, mcq, module_key, track)),
                       quote=True)
     agent = html.escape(str(agent_id), quote=True)
