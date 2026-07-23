@@ -58,9 +58,15 @@ def render_widget(agent_id, wave, mcq, module_key, track, height=620):
     dyn = html.escape(json.dumps(_dynamic_variables(wave, mcq, module_key, track)),
                       quote=True)
     agent = html.escape(str(agent_id), quote=True)
+    # `transcript` requests the widget's built-in running transcript (dialogue text
+    # as it's spoken, and the last message stays visible). This is undocumented on
+    # ElevenLabs' current public docs page but present in the widget's own source
+    # (convai-widget-core/src/types/attributes.ts) — needs a live check after
+    # deploy; if it's a no-op, drop it rather than leaving dead config.
     markup = f"""
     <div style="display:flex;justify-content:center;padding-top:8px;">
-      <elevenlabs-convai agent-id="{agent}" dynamic-variables="{dyn}"></elevenlabs-convai>
+      <elevenlabs-convai agent-id="{agent}" dynamic-variables="{dyn}"
+                          transcript="true"></elevenlabs-convai>
     </div>
     <script src="{WIDGET_SRC}" async type="text/javascript"></script>
     """

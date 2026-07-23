@@ -346,19 +346,23 @@ def step_live():
     exists; the other arms remain reachable via 'switch how you talk'."""
     ss = st.session_state
     wave = _wave()
+
+    def _finish_button(key):
+        if st.button("✅ I've finished the conversation", type="primary", key=key):
+            # Live arm has no locally-captured transcript, so skip the snapshot for
+            # every wave: go to the promised on-screen end question (company number)
+            # if this wave has one, else straight to the thank-you.
+            goto("company" if wave["company_capture"] else "done"); st.rerun()
+
     st.caption(wave["banner"])
-    st.write("**Tap Start the interview below** for a real-time spoken conversation — "
-             "you can talk over it and interrupt, just like a phone call. Allow "
-             "microphone access when your browser asks. **When you're done, come back "
-             "to this page and tap the finish button underneath the call.**")
+    st.write("**Tap Start below** to begin — talk naturally, you can interrupt just "
+             "like a phone call. Allow microphone access when asked. **When the "
+             "interviewer says you're done, tap Finish** (it's here and below the call).")
+    _finish_button("finish_top")
     import live_voice
     live_voice.render_widget(elevenlabs_agent_id(ss.wave_key), wave, ss.mcq, ss.module, ss.track)
-    st.warning("⬆ When the interviewer says you're done, tap the button below to continue.")
-    if st.button("I've finished the conversation", type="primary"):
-        # Live arm has no locally-captured transcript, so skip the snapshot for every
-        # wave: go to the promised on-screen end question (company number) if this
-        # wave has one, else straight to the thank-you.
-        goto("company" if wave["company_capture"] else "done"); st.rerun()
+    st.warning("⬇ Said goodbye? Tap Finish below to submit your answers.")
+    _finish_button("finish_bottom")
     c1, c2 = st.columns(2)
     if c1.button("💬 Switch to typing (this restarts the interview)"):
         goto("modality"); st.rerun()

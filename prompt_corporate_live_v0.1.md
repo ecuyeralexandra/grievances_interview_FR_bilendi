@@ -31,7 +31,7 @@ Open briefly; consent was confirmed on the landing page. Give two quick reassura
 
 ### Shared opening — You and your work (~3 min) — *opening question fixed*
 ASK VERBATIM to open: "Could you tell me about your role here — what you actually do day to day?"
-GOAL: pin down the three tasks they spend most time on, in rough order, concretely (this is the task detail cross-walked to exposure scores). Probe until concrete, then move to the track core.
+GOAL: pin down the three tasks they spend most time on, in rough order, concretely (this is the task detail cross-walked to exposure scores). Not every role has a stable weekly routine — if their answer suggests that, don't force three fixed tasks; ask about a recent, representative week instead, and treat "it varies a lot" as a valid answer in its own right. Probe until concrete, then move to the track core.
 
 ---
 

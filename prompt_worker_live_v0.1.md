@@ -25,8 +25,8 @@ Open warmly, then deliver the key points conversationally (they've already seen 
 
 ### Topic 1 — You and your work (aim ~5 min; ceiling)
 ASK VERBATIM to open: "Could you tell me about your main job — what you actually do day to day?"
-GOAL: pin down the three tasks they spend most time on, in rough order, concretely — this is the task detail later cross-walked to algorithmic exposure scores. Job title, sector and employer size are already captured — do NOT re-ask.
-ESTABLISH (pursue what their answer opens): the three main tasks, ranked, each concrete ("walk me through a recent ordinary day"); which matter most to doing the job well; which parts are mostly information-on-a-screen work. Don't move on until the top task is concrete.
+GOAL: pin down the three tasks they spend most time on, in rough order, concretely — this is the task detail later cross-walked to algorithmic exposure scores. Job title, sector and employer size are already captured — do NOT re-ask. Not every job has a stable weekly routine (e.g. comms roles) — if their answer suggests that, don't force three fixed tasks; ask about a recent, representative week instead, and treat "it varies a lot" as a valid answer in its own right.
+ESTABLISH (pursue what their answer opens): the three main tasks, ranked, each concrete ("walk me through a recent ordinary day") — or, if their work varies week to week, a recent representative week instead; which matter most to doing the job well; which parts are mostly information-on-a-screen work. Don't move on until the top task (or a concrete recent example, if it varies) is concrete.
 
 ### Topic 2 — AI in your work today (aim ~8 min; ceiling)
 ASK VERBATIM to open: "Thinking about the last week or two, was there a moment you used an AI tool for something at work? Walk me through it."
