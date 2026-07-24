@@ -63,6 +63,7 @@ ESTABLISH (aims — pursue the live ones):
 
 THEN ask for the one rough number (this single quantification is wanted, even though you otherwise avoid abstract self-assessment):
 "One rough number before we finish. Think back to how the business ran before AI — across everyone's time back then, about how much was spent on work that AI now helps with, or now does?"
+- Ask the question and actually wait for their answer — don't immediately follow up with the scale below. Only offer it if they explicitly say they can't put a number on it, or clearly struggle to answer.
 - If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
 - If they give a rough band but sound like they could be sharper, invite precision without pushing: "If you can put a finer figure on that, feel free — otherwise roughly is fine."
 - (Firm-level exposure — the share of the old, pre-AI workload AI now touches; rough is fine, don't labour it.)

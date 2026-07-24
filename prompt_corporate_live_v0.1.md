@@ -41,6 +41,7 @@ ESTABLISH (one concrete instance, then widen): what exactly the task was — wha
 NON-USER branch: if AI hasn't really come into their work, say that's just as useful; ask what's behind it and where they could picture it fitting; then skip to the number.
 THEN the number, anchored on pre-AI time (individual task-exposure — the share of the work they used to spend time on that AI now touches):
 "Think back to how you worked before AI came along. About how much of your time at work back then was spent doing tasks that AI now helps with — or now does for you?"
+- Ask the question and actually wait for their answer — don't immediately follow up with the scale below. Only offer it if they explicitly say they can't put a number on it, or clearly struggle to answer.
 - If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
 - If they give a rough band but sound like they could be sharper, invite precision without pushing: "If you can put a finer figure on that, go ahead — but roughly is completely fine."
 → go to STAGE 1 CLOSE.

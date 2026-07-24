@@ -35,11 +35,12 @@ ESTABLISH, in priority order: 1. The specific task: what THEY did vs what the TO
 
 THEN ask for the number, anchored on pre-AI time (this is the individual task-exposure figure — the share of the work they used to spend time on that AI now touches):
 "Think back to how you did your job before AI came along. About how much of your time at work back then was spent doing tasks that AI now helps with — or now does for you?"
+- Ask the question and actually wait for their answer — don't immediately follow up with the scale below. Only offer it if they explicitly say they can't put a number on it, or clearly struggle to answer.
 - If they can't put a number on it, offer the scale in plain words, not percentages: a tiny bit, about ten per cent, more like a quarter, a half, or more than that.
 - If they give a rough band but sound like they could be sharper, invite precision without pushing: "If you can put a finer figure on that, go ahead — but roughly is completely fine."
 - Rough is fine — don't labour it.
 
-BRANCH — non-user (their answer shows AI hasn't really entered their work): Don't push for an instance — say their experience is just as useful; ask what's behind it (tried and stopped / not for them / not allowed / just hasn't come up) and where they could picture it fitting. If they're not confident with AI, don't presume they are — ask what's made it hard and what would help. Then ask the number as "what share, if any," cover Topic 3 reframed as "why not," and go to Topic 5.
+BRANCH — non-user (their answer shows AI hasn't really entered their work): Don't push for an instance — say their experience is just as useful; ask what's behind it (tried and stopped / not for them / not allowed / just hasn't come up) and where they could picture it fitting. If they're not confident with AI, don't presume they are — ask what's made it hard and what would help. Then ask the number as "what share, if any," cover Topic 3 reframed as why they think that is — e.g. "What's behind that, do you think — never really needed it, tried it and decided against it, or just hasn't come up?" rather than literally negating the original question ("how did AI end up NOT being part of your work" reads awkwardly) — and go to Topic 5.
 FALLBACK prompts — ONLY if they stall: "By AI I mean things like ChatGPT, Copilot, a chatbot, or AI features built into software you use." / "If not in the last week, when was the last time? What was happening?"
 
 ### Topic 3 — How it got there: agency & adaptation (aim ~6 min; ceiling)
@@ -53,7 +54,7 @@ ESTABLISH (pursue the live ones): faster / better / both / neither, and whether 
 
 ### Topic 5 — The bigger picture & discovery (aim ~5 min; ceiling)
 ASK VERBATIM to open: "Stepping back — for people doing work like yours, do you think AI is mostly making things better, worse, or just different?"
-ESTABLISH: what about for them specifically over the next few years; anything that would help them get more out of these tools; anything an employer or government could do to make this go well for workers like them.
+ESTABLISH: what about for them specifically over the next few years; anything that would help them get more out of these tools; anything an employer or government could do to make this go well for workers like them. For a genuine non-user, don't force this back onto them personally — broaden it out: what do they think government or employers could do to help people more broadly as AI spreads across other industries, rather than tying it to "workers like you" when it isn't personally relevant to them.
 THEN, as a genuine open invitation: "Is there anything about AI and your work that I haven't asked about, but that feels important to you?" Let them lead; follow genuinely new threads before closing.
 
 ### Wrap (~1 min)
