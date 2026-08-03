@@ -138,27 +138,26 @@ def step_live():
     participant whose microphone fails has to return the study on Prolific."""
     agent_id = elevenlabs_agent_id()
     if not agent_id:
-        st.error("The interview isn't available right now. Please return the study "
-                 "on Prolific so you aren't charged for the time, and accept our "
-                 "apologies.")
+        st.error("Sorry, the interview isn't available right now. This is a fault "
+                 "at our end, not anything you did. Please return the study on "
+                 "Prolific rather than leaving it open, and do message us there "
+                 "if you'd like.")
         print("FATAL: ELEVENLABS_AGENT_ID_WORKER is not set", flush=True)
         return
 
-    def _finish_button(key):
-        if st.button("✅ I've finished the conversation", type="primary", key=key):
-            # Saved here as well as on demographics submit, so a participant who
-            # finishes the interview then abandons still leaves a record.
-            _save("interview_finished")
-            goto("demographics"); st.rerun()
+    def _finish():
+        _save("interview_finished")
+        goto("demographics")
+        st.rerun()
 
     st.caption(config.WAVE["banner"])
-    st.write("**Tap Start below** to begin — talk naturally, you can interrupt just "
-             "like a phone call. Allow microphone access when asked. **When the "
-             "interviewer says you're done, tap Finish** (it's here and below the call).")
-    _finish_button("finish_top")
+    st.write("**Tap Start below** to begin. Talk naturally, and you can interrupt "
+             "just like a phone call. Allow microphone access when asked. "
+             "**When the interviewer says you're done, tap Finish** underneath.")
     live_voice.render_widget(agent_id, config.WAVE, st.session_state.mcq, None, None)
-    st.warning("⬇ Said goodbye? Tap Finish below to submit your answers.")
-    _finish_button("finish_bottom")
+    st.warning("Said goodbye? Tap Finish to submit your answers.")
+    if st.button("✅ I've finished the conversation", type="primary"):
+        _finish()
 
 
 def step_demographics():
@@ -186,8 +185,9 @@ def step_demographics():
             "The first part of your postcode only, for example SW1A or M1",
             max_chars=4, key="d_pc").strip().upper()
     elif in_uk == "No":
-        d["country_of_residence"] = st.text_input(
-            "Country of residence", key="d_country_res").strip()
+        d["country_of_residence"] = st.selectbox(
+            "Country of residence", config.COUNTRIES, index=None,
+            key="d_country_res") or ""
 
     d["education"] = st.radio("Highest qualification you have completed",
                               config.DEMOG_EDUCATION, index=None, key="d_edu")
@@ -198,13 +198,12 @@ def step_demographics():
                              config.DEMOG_CHILDREN, index=None,
                              key="d_children")
 
-    born_uk = st.radio("Were you born in the UK?", ["Yes", "No"], index=None,
-                       key="d_born_uk")
-    d["born_uk"] = born_uk
-    d["country_of_birth"] = "United Kingdom" if born_uk == "Yes" else ""
-    if born_uk == "No":
-        d["country_of_birth"] = st.text_input("Country of birth",
-                                              key="d_country_birth").strip()
+    d["country_of_birth"] = st.selectbox(
+        "Country of birth", config.COUNTRIES, index=None,
+        key="d_country_birth") or ""
+    # Derived rather than asked, so it stays consistent with the selection above.
+    d["born_uk"] = ("Yes" if d["country_of_birth"] == "United Kingdom"
+                    else ("No" if d["country_of_birth"] else None))
 
     d["household_income"] = st.radio(
         "Total household income last year, before tax",
@@ -220,14 +219,12 @@ def step_demographics():
             ("your highest qualification", d["education"]),
             ("marital status", d["marital_status"]),
             ("children", d["children"]),
-            ("whether you were born in the UK", born_uk),
+            ("country of birth", d["country_of_birth"]),
         ] if not val]
         if in_uk == "Yes" and not config.POSTCODE_OUTWARD.match(d["postcode_outward"]):
             missing.append("the first part of your postcode")
         if in_uk == "No" and not d["country_of_residence"]:
             missing.append("country of residence")
-        if born_uk == "No" and not d["country_of_birth"]:
-            missing.append("country of birth")
         if missing:
             st.error("Please answer: " + ", ".join(missing))
             return

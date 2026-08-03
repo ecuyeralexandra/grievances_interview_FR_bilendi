@@ -64,6 +64,15 @@ def run():
     # would duplicate job_title / employment_status
     check("occupation not duplicated", not hasattr(config, "DEMOG_OCCUPATION"))
 
+    # --- countries ---------------------------------------------------------
+    check("country list is long enough to be real", len(config.COUNTRIES) > 190)
+    check("no duplicate countries",
+          len(config.COUNTRIES) == len(set(config.COUNTRIES)))
+    check("United Kingdom present (drives the born_uk derivation)",
+          "United Kingdom" in config.COUNTRIES)
+    check("Other last, as the safety valve", config.COUNTRIES[-1] == "Other")
+    check("no blank country entries", all(c.strip() for c in config.COUNTRIES))
+
     # --- postcode: outward code only, never a full postcode ---------------
     for good in ("M1", "B33", "CR2", "W1A", "SW1A", "EC1V", "DN55"):
         check(f"outward code accepted: {good}",
