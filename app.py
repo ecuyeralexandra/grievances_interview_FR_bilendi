@@ -188,7 +188,8 @@ def step_demographics():
     elif in_uk == "No":
         d["country_of_residence"] = st.selectbox(
             "Country of residence", config.COUNTRIES, index=None,
-            format_func=config.country_label, key="d_country_res") or ""
+            key="d_country_res") or ""
+    d["country_of_residence_iso"] = config.country_code(d["country_of_residence"])
 
     d["education"] = st.radio("Highest qualification you have completed",
                               config.DEMOG_EDUCATION, index=None, key="d_edu")
@@ -201,7 +202,8 @@ def step_demographics():
 
     d["country_of_birth"] = st.selectbox(
         "Country of birth", config.COUNTRIES, index=None,
-        format_func=config.country_label, key="d_country_birth") or ""
+        key="d_country_birth") or ""
+    d["country_of_birth_iso"] = config.country_code(d["country_of_birth"])
     # Derived rather than asked, so it stays consistent with the selection above.
     d["born_uk"] = ("Yes" if d["country_of_birth"] == "United Kingdom"
                     else ("No" if d["country_of_birth"] else None))

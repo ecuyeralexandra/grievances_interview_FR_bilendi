@@ -97,9 +97,12 @@ DEMOG_INCOME = [
     "Don't know",
 ]
 
-# (name, ISO 3166-1 alpha-2 code). The flag emoji is DERIVED from the code in
-# flag() below rather than typed out, so a mismatched flag is impossible unless
-# the code itself is wrong. Empty code = no flag exists (Kosovo has no ISO code).
+# (name, ISO 3166-1 alpha-2 code). Codes are stored alongside the name in the
+# saved record so country fields can be merged with external datasets without
+# string matching on names.
+# NO FLAG EMOJI: they are regional indicator pairs, and Windows fonts render
+# those as the two letters rather than a flag, which most desktop participants
+# would read as a bug.
 # NOTE: the United Kingdom is GB, not UK. UK is not an ISO country code.
 COUNTRY_CODES = {
     "Afghanistan": "AF", "Albania": "AL", "Algeria": "DZ", "Andorra": "AD",
@@ -163,26 +166,13 @@ COUNTRY_CODES = {
     "Other": "",
 }
 
-# Stored values: plain names, never the emoji (see country_label).
+# Display and stored value are both the plain name.
 COUNTRIES = list(COUNTRY_CODES)
 
-_REGIONAL_INDICATOR_A = 0x1F1E6
 
-
-def flag(code: str) -> str:
-    """ISO alpha-2 -> flag emoji, via the two regional indicator symbols.
-    Returns "" for anything that isn't a two-letter code."""
-    if len(code) != 2 or not code.isalpha():
-        return ""
-    return "".join(chr(_REGIONAL_INDICATOR_A + ord(c) - ord("A"))
-                   for c in code.upper())
-
-
-def country_label(name: str) -> str:
-    """Selectbox display label. The selectbox VALUE stays the plain name, so no
-    emoji ever reaches the saved record."""
-    f = flag(COUNTRY_CODES.get(name, ""))
-    return f"{f} {name}" if f else name
+def country_code(name: str) -> str:
+    """ISO alpha-2 for a selected country name, or "" for Kosovo and Other."""
+    return COUNTRY_CODES.get(name, "")
 
 # UK outward code only (e.g. SW1A, M1) — never the full postcode. Lives here
 # rather than in app.py so the smoke test can exercise it.
