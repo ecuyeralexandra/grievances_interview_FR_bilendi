@@ -1,63 +1,69 @@
-# CAS prototype — BCC firms wave
+# Worker-wave interview app — Prolific pilot
 
-A working demo of the Conversations-at-Scale AI interviewer, running the BCC
-cross-section-of-firms short guide (v0.5). Full member journey: consent → quick
-tick-box questions → ~10-min AI interview (voice **or** text) → one randomly
-assigned follow-up module → optional company number → a personalised (mocked)
-snapshot.
+Voice-only AI interview for the Resolution Foundation / LSE study on AI at work,
+running the **Cross-section of workers** instrument. Streamlit front end; the
+interview itself runs on an ElevenLabs agent with Claude as the LLM.
 
-- **Text arm:** Claude Opus 4.8 (`claude-opus-4-8`) via Anthropic.
-- **Voice arm:** Claude Opus 4.8 does the interviewing (same brain as text);
-  OpenAI provides ears + mouth only — `whisper-1` speech-to-text + `tts-1`
-  text-to-speech. (Native speech-to-speech via `gpt-4o-audio-preview` was the
-  first choice but that model is gated and not on the current key.)
-- **Instrument (source of truth):**
-  `../../04_meetings_and_collateral/topic guides/prompts/prompt_firms_crosssection_SHORT_v0.5.md`
-  (a copy is bundled here so the deployed repo is self-contained). Built from the
-  guide `topic_guide_firms_crosssection_SHORT_DRAFT.md` v0.5.
+Participant journey: passcode gate → consent → 8 pre-interview questions → live
+voice interview → demographics → thank you.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `app.py` | Streamlit state machine (gate → landing → MCQ → modality → interview → company → snapshot → done) |
-| `interview.py` | Prompt assembly, Claude text turn, control-code detection |
-| `voice.py` | OpenAI voice turn (record → transcribe → respond → speak) |
-| `snapshot.py` | Post-interview LLM extraction + mocked comparison snapshot |
-| `config.py` | Models, partner, MCQ definitions, module metadata |
-| `clients.py` | API-key resolution (Streamlit secrets → env) |
-| `storage.py` | Best-effort per-session JSON transcript |
-| `smoke_test.py` | Offline check of engine/flow logic (no API calls) |
+| `app.py` | Streamlit state machine (gate → landing → mcq → live → demographics → done) |
+| `config.py` | The single wave, question lists, postcode rule |
+| `clients.py` | Secret resolution (passcode, ElevenLabs agent id) |
+| `live_voice.py` | Embeds the ElevenLabs Convai widget, injects per-respondent context |
+| `storage.py` | Per-session JSON record |
+| `smoke_test.py` | Offline check of config / live_voice / clients (no API calls) |
+
+`prompt_worker_live_v0.1.md` is the repo's record of the instrument. **It is not
+read at runtime.**
+
+## Removed for the pilot
+
+The firms and corporate waves, the wave-selection menu, the text arm
+(`interview.py`), the record-transcribe-play voice arm (`voice.py`) and the
+personalised snapshot (`snapshot.py`). All recoverable from git history. There
+are no direct Anthropic or OpenAI calls left, so no model API keys are needed:
+Claude is billed through the ElevenLabs account.
+
+## Secrets
+
+| Secret | Purpose |
+|---|---|
+| `PASSCODE_WORKER` | Gates the link. If unset the gate is skipped (dev only). |
+| `ELEVENLABS_AGENT_ID_WORKER` | Required. Without it the app shows an error instead of an interview. |
 
 ## Run locally
 
 ```bash
-# from this folder, using the project venv:
-#   C:\Users\ASUS\.venvs\cas_prototype
-cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then fill in keys
+cp .streamlit/secrets.toml.example .streamlit/secrets.toml   # then fill in
+python smoke_test.py
 streamlit run app.py
 ```
 
-Or point keys at environment variables (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`APP_PASSCODE`) instead of the secrets file. If `APP_PASSCODE` is unset the
-passcode gate is skipped (dev mode).
+Add `?debug=1` to show build and session info in the sidebar. Add
+`?PROLIFIC_PID=TESTPID123` to simulate arriving from Prolific.
 
-## Deploy (Streamlit Community Cloud)
+## Not ready for fielding
 
-1. Push this `cas_prototype/` folder to a **private** GitHub repo (secrets are
-   gitignored — they never leave your machine).
-2. On share.streamlit.io, create an app pointing at `app.py`.
-3. Add `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `APP_PASSCODE` under the app's
-   **Secrets**.
-4. Share the URL + passcode with Caterina.
+These are blocking, not cosmetic:
 
-Note: voice may be heavier than Community Cloud comfortably handles; if it's
-laggy, host the voice arm on a small VM / Render instead.
-
-## Before real fielding (not just a demo)
-
-- Resolve consent placeholders: third-party **AI provider name + data-handling**,
-  and the **[N]-week audio-retention** window.
-- **Ethics clearance** for interviewing real BCC members.
-- Swap ephemeral local `transcripts/` for durable, access-controlled storage.
-- The snapshot comparison figures are **synthetic** — replace with a real baseline.
+1. **No durable storage.** `storage.save_session` writes to `./transcripts`,
+   which is ephemeral on Streamlit Community Cloud. Every restart loses the
+   pre-interview answers and demographics collected so far.
+2. **No participant id in the ElevenLabs record.** `live_voice.py` does not pass
+   `PROLIFIC_PID`, so transcripts cannot be matched to submissions, to the
+   demographics rows, or to Prolific's demographic export.
+3. **No return-to-Prolific button** on the final screen, so submissions record as
+   `NOCODE`.
+4. **Consent has unresolved claims:** the third-party AI provider is not named,
+   and the audio-retention promise has not been checked against the ElevenLabs
+   workspace retention setting. The agent restates both aloud, so the written and
+   spoken versions must be fixed together.
+5. **Agent config is not version controlled.** Model, temperature, first message
+   and the running prompt live only in the ElevenLabs dashboard, so what ran
+   cannot be reconstructed from this repo.
+6. **LSE ethics clearance** for interviewing real Prolific participants.

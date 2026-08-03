@@ -1,25 +1,18 @@
-"""Offline smoke test — no API calls. Validates the wave-aware engine.
-Run:  python smoke_test.py
-"""
-import config
-import interview
-import snapshot as snap
+"""Offline smoke test — no API calls, no Streamlit. Run:  python smoke_test.py
 
-MCQ = {
-    "firms": {"role": "Director", "employees": "10–49",
-              "sector": "Professional / business services",
-              "main_market": "Mainly other businesses", "region": "South East",
-              "business_age": "5–20 years", "ai_use": "Yes, at the edges",
-              "ai_where": ["Admin", "Marketing"]},
-    "worker": {"job_title": "Data analyst", "sector": "Finance / insurance",
-               "employer_size": "250–999", "region": "London", "tenure": "3–5 years",
-               "employment_status": "Employee, full-time", "ai_use": "Yes, regularly",
-               "ai_tools": ["ChatGPT", "Copilot"]},
-    "corporate": {"division": "Retail Banking", "job_level": "Manager",
-                  "role_title": "Operations Manager", "tenure": "6–10 years",
-                  "route_flag": "For a team, function or wider",
-                  "ai_use": "Yes, occasionally", "ai_tools": ["Copilot"]},
-}
+Covers config, live_voice and clients. It cannot import app.py, because app.py
+calls main() at module load and needs a Streamlit runtime; the step functions are
+therefore untested here and have to be checked by clicking through the app.
+"""
+import json
+
+import config
+import live_voice
+
+MCQ = {"job_title": "Data analyst", "sector": "Finance / insurance",
+       "employer_size": "250–999", "region": "London", "tenure": "3–5 years",
+       "employment_status": "Employee, full-time", "ai_use": "Yes, regularly",
+       "ai_tools": ["ChatGPT", "Copilot"]}
 
 
 def check(name, cond):
@@ -28,90 +21,70 @@ def check(name, cond):
 
 
 def run():
-    check("three waves defined", set(config.WAVES) == {"firms", "worker", "corporate"})
+    # --- one wave, no leftovers from firms / corporate ---------------------
+    check("single wave dict", isinstance(config.WAVE, dict))
+    check("no WAVES dict left", not hasattr(config, "WAVES"))
+    for gone in ("FIRM_MCQ", "CORP_MCQ", "AI_USE_FIRM", "AI_WHERE",
+                 "DEFAULT_WAVE", "DEFAULT_PASSCODES", "get_wave_param",
+                 "prompt_path", "is_non_adopter", "TEXT_MODEL", "EXTRACT_MODEL",
+                 "TTS_MODEL", "VOICE_DELIVERY_SUFFIX", "CODE_COMPLETE"):
+        check(f"config.{gone} removed", not hasattr(config, gone))
+    for mod in ("interview", "voice", "snapshot"):
+        try:
+            __import__(mod)
+            check(f"{mod}.py deleted", False)
+        except ImportError:
+            check(f"{mod}.py deleted", True)
 
-    # prompt assembly per wave
-    firms = config.WAVES["firms"]
-    p = interview.build_prompt(firms, MCQ["firms"], "B", None)
-    check("firms prompt starts at ROLE", p.startswith("## 1. ROLE"))
-    check("firms no unresolved placeholders", "{{" not in p)
-    check("firms partner substituted (de-identified)", "the organisation that invited you" in p)
-    check("firms module injected", "Module B only" in p)
-    check("firms captured vars", "Professional / business services" in p)
+    check("wave keys present",
+          {"partner_short", "prompt_version", "mcq", "page_title", "banner"}
+          <= set(config.WAVE))
+    check("banner carries no prototype framing",
+          not any(w in config.WAVE["banner"].lower()
+                  for w in ("prototype", "role-play", "illustrative")))
 
-    worker = config.WAVES["worker"]
-    pw = interview.build_prompt(worker, MCQ["worker"], None, None)
-    check("worker prompt starts at ROLE", pw.startswith("## 1. ROLE"))
-    check("worker no unresolved placeholders", "{{" not in pw)
-    check("worker captured vars (job title)", "Data analyst" in pw)
-    check("worker no modules", worker["modules"] == {})
+    # --- pre-interview questions -----------------------------------------
+    keys = {k for k, _l, _o, _t in config.WORKER_MCQ}
+    check("MCQ captures job title and status",
+          {"job_title", "employment_status"} <= keys)
+    cv = config.render_captured_vars(config.WAVE, MCQ)
+    check("captured vars render job title", "Data analyst" in cv)
+    check("captured vars render multiselect", "ChatGPT, Copilot" in cv)
+    check("captured vars skip nothing silently", cv.count("\n") == len(MCQ) - 1)
 
-    corp = config.WAVES["corporate"]
-    pc = interview.build_prompt(corp, MCQ["corporate"], "B1", "B")
-    check("corp prompt starts at ROLE", pc.startswith("## 1. ROLE"))
-    check("corp no unresolved placeholders", "{{" not in pc)
-    check("corp partner substituted (de-identified)", "your organisation" in pc)
-    check("corp track injected", "Track B" in pc)
-    check("corp module injected", "Module B1" in pc)
-    check("corp route_flag maps", corp["route_flag"]["For a team, function or wider"] == "B")
-
-    # code detection
-    clean, status = interview.classify("Thanks, that's all. x7y8 Self-evaluation: 4/5.")
-    check("complete detected", status == "complete")
-    check("code + self-eval stripped", "x7y8" not in clean and "Self-evaluation" not in clean)
-    check("normal continues", interview.classify("What happened next?")[1] == "continue")
-
-    # non-adopter routing
-    check("firm adopter not flagged", not config.is_non_adopter(firms, MCQ["firms"]))
-    check("worker non-adopter flagged",
-          config.is_non_adopter(worker, {**MCQ["worker"], "ai_use": "No"}))
-
-    # snapshots
-    fex = {"adoption_process": "Automated first-draft proposals.", "ai_hours_share": "10–30%"}
-    fs = snap.build_snapshot(firms, MCQ["firms"], fex)
-    check("firm snapshot illustrative", "Illustrative" in fs and "firm" in fs.lower())
-    wex = {"main_use": "Drafting emails with an LLM.", "ai_hours_share": "30–60%"}
-    wsnap = snap.build_snapshot(worker, MCQ["worker"], wex)
-    check("worker snapshot roles-like-yours", "roles like yours" in wsnap)
-    check("corporate has no snapshot", config.WAVES["corporate"]["has_snapshot"] is False)
-
-    # live-voice (beta) dynamic variables — well-formed and carry per-respondent context
-    import json as _json
-    import live_voice
-    dv = live_voice._dynamic_variables(firms, MCQ["firms"], "B", None)
-    check("live_voice dyn vars keys (uppercase, match prompt placeholders)",
-          {"PARTNER", "CAPTURED_VARS", "MODULE_LETTER", "MODULE", "TRACK"} <= set(dv))
-    check("live_voice partner de-identified", dv["PARTNER"] == "the organisation that invited you")
-    check("live_voice module carried", dv["MODULE_LETTER"] == "B")
-    _json.dumps(dv)  # must be JSON-serialisable for the widget attribute
-    check("live_voice dyn vars JSON-serialisable", True)
-
-    # all three waves default to fast (live) speech when their agent id is configured
-    check("all waves intend live",
-          all(config.WAVES[w].get("has_live") for w in ("firms", "worker", "corporate")))
-    # per-wave agent-id resolution never cross-falls-back (worker/corporate -> None
-    # unless their own secret is set); firms accepts the legacy global id
-    import clients
-    check("worker agent id isolated (no env)", clients.elevenlabs_agent_id("worker") is None)
-    check("corporate agent id isolated (no env)", clients.elevenlabs_agent_id("corporate") is None)
-
-    # post-interview demographics (worker wave only)
-    check("worker wave has demographics", worker.get("has_demographics") is True)
-    check("firms/corporate have no demographics",
-          not firms.get("has_demographics") and not corp.get("has_demographics"))
-    _demog = (config.DEMOG_GENDER + config.DEMOG_EDUCATION + config.DEMOG_MARITAL
-              + config.DEMOG_CHILDREN + config.DEMOG_INCOME)
+    # --- demographics ------------------------------------------------------
+    demog = (config.DEMOG_GENDER + config.DEMOG_EDUCATION + config.DEMOG_MARITAL
+             + config.DEMOG_CHILDREN + config.DEMOG_INCOME)
     check("no prefer-not-to-say options",
-          not any("prefer not" in o.lower() for o in _demog))
-    check("demographics options all non-empty", all(o.strip() for o in _demog))
+          not any("prefer not" in o.lower() for o in demog))
+    check("demographics options all non-empty", all(o.strip() for o in demog))
     check("year of birth range plausible",
           config.DEMOG_YEARS[0] == "2008" and config.DEMOG_YEARS[-1] == "1930")
-    # occupational situation is captured pre-interview in WORKER_MCQ; a DEMOG_
-    # equivalent here would duplicate job_title / employment_status
-    check("occupation not duplicated in demographics",
-          not hasattr(config, "DEMOG_OCCUPATION"))
-    check("worker MCQ still captures job title and status",
-          {"job_title", "employment_status"} <= {k for k, _l, _o, _t in config.WORKER_MCQ})
+    # occupational situation is captured pre-interview; a DEMOG_ equivalent
+    # would duplicate job_title / employment_status
+    check("occupation not duplicated", not hasattr(config, "DEMOG_OCCUPATION"))
+
+    # --- postcode: outward code only, never a full postcode ---------------
+    for good in ("M1", "B33", "CR2", "W1A", "SW1A", "EC1V", "DN55"):
+        check(f"outward code accepted: {good}",
+              bool(config.POSTCODE_OUTWARD.match(good)))
+    for bad in ("SW1A1AA", "M11AE", "", "123", "LONDON", "sw1a"):
+        check(f"rejected: {bad or '(empty)'}",
+              not config.POSTCODE_OUTWARD.match(bad))
+
+    # --- live-voice dynamic variables ------------------------------------
+    dv = live_voice._dynamic_variables(config.WAVE, MCQ, None, None)
+    check("dyn vars keys match prompt placeholders",
+          {"PARTNER", "CAPTURED_VARS", "MODULE_LETTER", "MODULE", "TRACK"} <= set(dv))
+    check("partner de-identified", dv["PARTNER"] == "the research team")
+    check("captured vars carried", "Data analyst" in dv["CAPTURED_VARS"])
+    json.dumps(dv)  # must survive the HTML attribute
+    check("dyn vars JSON-serialisable", True)
+
+    # --- secrets: nothing committed, nothing silently defaulted ----------
+    import clients
+    check("no passcode default in repo", clients.passcode() is None)
+    check("no agent id default in repo", clients.elevenlabs_agent_id() is None)
 
     print("\nAll smoke checks passed.")
 
