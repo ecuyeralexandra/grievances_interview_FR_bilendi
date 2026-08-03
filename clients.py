@@ -1,10 +1,15 @@
 """Secret resolution: Streamlit secrets first, then environment variables.
 
-Only two secrets are used now that the text and record-transcribe-play arms are
-gone: the passcode gating the link, and the ElevenLabs agent id. There are no
-direct Anthropic or OpenAI calls left in the app, so no model API keys are read
-here. Claude runs as the LLM *inside* the ElevenLabs agent, billed through that
-account, not through an ANTHROPIC_API_KEY held by this app.
+Three secrets are read, and nothing else:
+  PASSCODE_WORKER             gates the link
+  ELEVENLABS_AGENT_ID_WORKER  the agent that runs the interview (required)
+  PROLIFIC_COMPLETION_URL     the redirect that registers the submission
+
+No model API keys: the text and record-transcribe-play arms are gone, so there
+are no direct Anthropic or OpenAI calls left. Claude runs as the LLM *inside*
+the ElevenLabs agent, billed through that account. ELEVENLABS_API_KEY is not
+read either, because the widget requires a public agent with authentication
+disabled.
 
 Secret names keep their _WORKER suffix so existing deployments need no change.
 """
