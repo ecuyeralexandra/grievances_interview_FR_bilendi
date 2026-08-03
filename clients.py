@@ -34,3 +34,10 @@ def elevenlabs_agent_id():
     """The ElevenLabs agent that runs the worker interview. Required: without it
     there is no interview, so app.py surfaces an error rather than degrading."""
     return _secret("ELEVENLABS_AGENT_ID_WORKER")
+
+
+def completion_url():
+    """Prolific completion redirect, e.g.
+    https://app.prolific.com/submissions/complete?cc=XXXXXXXX
+    Not in the repo: it is study-specific and changes every wave."""
+    return _secret("PROLIFIC_COMPLETION_URL")

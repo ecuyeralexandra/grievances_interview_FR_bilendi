@@ -11,13 +11,14 @@ Run locally:  streamlit run app.py
 """
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import parse_qs, urlparse
 
 import streamlit as st
 
 import config
 import live_voice
 import storage
-from clients import elevenlabs_agent_id, passcode
+from clients import completion_url, elevenlabs_agent_id, passcode
 
 APP_VERSION = "v0.3-pilot"
 
@@ -187,7 +188,7 @@ def step_demographics():
     elif in_uk == "No":
         d["country_of_residence"] = st.selectbox(
             "Country of residence", config.COUNTRIES, index=None,
-            key="d_country_res") or ""
+            format_func=config.country_label, key="d_country_res") or ""
 
     d["education"] = st.radio("Highest qualification you have completed",
                               config.DEMOG_EDUCATION, index=None, key="d_edu")
@@ -200,7 +201,7 @@ def step_demographics():
 
     d["country_of_birth"] = st.selectbox(
         "Country of birth", config.COUNTRIES, index=None,
-        key="d_country_birth") or ""
+        format_func=config.country_label, key="d_country_birth") or ""
     # Derived rather than asked, so it stays consistent with the selection above.
     d["born_uk"] = ("Yes" if d["country_of_birth"] == "United Kingdom"
                     else ("No" if d["country_of_birth"] else None))
@@ -233,10 +234,30 @@ def step_demographics():
         goto("done"); st.rerun()
 
 
+def _completion_code(url):
+    """Pull the cc= code out of the completion URL, so the code shown as a manual
+    fallback cannot drift out of sync with the redirect."""
+    try:
+        return parse_qs(urlparse(url).query).get("cc", [""])[0]
+    except Exception:
+        return ""
+
+
 def step_done():
     st.title("Thank you 🙏")
-    st.write("That's everything — thank you for taking part.")
-    # TODO: return-to-Prolific button. Without it, submissions record as NOCODE.
+    st.write("That's everything, and thank you for taking part.")
+    url = completion_url()
+    if not url:
+        # Participant is stuck: their submission will register as NOCODE.
+        print("WARNING: PROLIFIC_COMPLETION_URL is not set", flush=True)
+        return
+    st.write("**One last step:** tap below to register your submission on "
+             "Prolific. Without this it won't be recorded.")
+    st.link_button("Return to Prolific", url, type="primary")
+    code = _completion_code(url)
+    if code:
+        st.caption(f"If the button doesn't work, enter this completion code on "
+                   f"Prolific: **{code}**")
 
 
 # --- sidebar (dev only) ---------------------------------------------------

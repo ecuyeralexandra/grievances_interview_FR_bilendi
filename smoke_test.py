@@ -73,6 +73,33 @@ def run():
     check("Other last, as the safety valve", config.COUNTRIES[-1] == "Other")
     check("no blank country entries", all(c.strip() for c in config.COUNTRIES))
 
+    # --- flags: derived from ISO codes, never typed out --------------------
+    bad_codes = {n: c for n, c in config.COUNTRY_CODES.items()
+                 if c and not (len(c) == 2 and c.isalpha() and c.isupper())}
+    check(f"all codes are two uppercase letters or blank: {bad_codes or 'ok'}",
+          not bad_codes)
+    used = [c for c in config.COUNTRY_CODES.values() if c]
+    check("no country code reused", len(used) == len(set(used)))
+    check("UK is GB, not UK", config.COUNTRY_CODES["United Kingdom"] == "GB")
+    # spot-check the codes people most often get wrong
+    for name, code in (("Germany", "DE"), ("Spain", "ES"), ("Switzerland", "CH"),
+                       ("Sweden", "SE"), ("Algeria", "DZ"), ("South Africa", "ZA"),
+                       ("Greece", "GR"), ("Cambodia", "KH"), ("Slovenia", "SI"),
+                       ("Slovakia", "SK"), ("South Korea", "KR"),
+                       ("Ireland", "IE")):
+        check(f"{name} is {code}", config.COUNTRY_CODES[name] == code)
+    check("GB renders the union flag", config.flag("GB") == "\U0001F1EC\U0001F1E7")
+    check("FR renders the tricolour", config.flag("FR") == "\U0001F1EB\U0001F1F7")
+    check("blank code renders nothing", config.flag("") == "")
+    check("label prefixes the flag",
+          config.country_label("United Kingdom") == "\U0001F1EC\U0001F1E7 United Kingdom")
+    # Kosovo has no ISO code, so no flag emoji exists for it
+    check("Kosovo label has no flag", config.country_label("Kosovo") == "Kosovo")
+    check("Other label has no flag", config.country_label("Other") == "Other")
+    # the stored value must never carry an emoji
+    check("no emoji in stored country names",
+          not any(ord(ch) >= 0x1F1E6 for name in config.COUNTRIES for ch in name))
+
     # --- postcode: outward code only, never a full postcode ---------------
     for good in ("M1", "B33", "CR2", "W1A", "SW1A", "EC1V", "DN55"):
         check(f"outward code accepted: {good}",
