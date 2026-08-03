@@ -95,6 +95,24 @@ def run():
     check("worker agent id isolated (no env)", clients.elevenlabs_agent_id("worker") is None)
     check("corporate agent id isolated (no env)", clients.elevenlabs_agent_id("corporate") is None)
 
+    # post-interview demographics (worker wave only)
+    check("worker wave has demographics", worker.get("has_demographics") is True)
+    check("firms/corporate have no demographics",
+          not firms.get("has_demographics") and not corp.get("has_demographics"))
+    _demog = (config.DEMOG_GENDER + config.DEMOG_EDUCATION + config.DEMOG_MARITAL
+              + config.DEMOG_CHILDREN + config.DEMOG_INCOME)
+    check("no prefer-not-to-say options",
+          not any("prefer not" in o.lower() for o in _demog))
+    check("demographics options all non-empty", all(o.strip() for o in _demog))
+    check("year of birth range plausible",
+          config.DEMOG_YEARS[0] == "2008" and config.DEMOG_YEARS[-1] == "1930")
+    # occupational situation is captured pre-interview in WORKER_MCQ; a DEMOG_
+    # equivalent here would duplicate job_title / employment_status
+    check("occupation not duplicated in demographics",
+          not hasattr(config, "DEMOG_OCCUPATION"))
+    check("worker MCQ still captures job title and status",
+          {"job_title", "employment_status"} <= {k for k, _l, _o, _t in config.WORKER_MCQ})
+
     print("\nAll smoke checks passed.")
 
 

@@ -102,6 +102,52 @@ WORKER_MCQ = [
     ("ai_tools", "Which AI tools (tick all that apply)", AI_TOOLS, "multiselect"),
 ]
 
+# --- Demographics (asked AFTER the interview, worker wave) -----------------
+# UK-facing wording. Occupational situation is deliberately NOT here: the
+# pre-interview WORKER_MCQ already captures job_title and employment_status,
+# and the Prolific screener restricts the sample to people in work.
+# Prolific's demographic export also supplies age, sex, country of birth and
+# country of residence by PROLIFIC_PID; the overlap below is kept only because
+# the Conversations-at-Scale battery asks these directly.
+
+DEMOG_YEARS = [str(y) for y in range(2008, 1929, -1)]
+
+DEMOG_GENDER = ["Woman", "Man", "Other"]
+
+DEMOG_EDUCATION = [
+    "No formal qualifications",
+    "GCSEs, National 5s or equivalent",
+    "A-levels, Scottish Highers, BTEC or equivalent",
+    "Apprenticeship or NVQ",
+    "HNC, HND or foundation degree",
+    "Bachelor's degree",
+    "Master's degree or postgraduate diploma",
+    "Doctorate",
+    "Other",
+]
+
+DEMOG_MARITAL = [
+    "Single, never married",
+    "Married or in a civil partnership",
+    "Living with a partner",
+    "Separated",
+    "Divorced or civil partnership dissolved",
+    "Widowed or surviving civil partner",
+]
+
+DEMOG_CHILDREN = ["0", "1", "2", "3", "4", "5 or more"]
+
+DEMOG_INCOME = [
+    "Under £15,000",
+    "£15,000 to £24,999",
+    "£25,000 to £34,999",
+    "£35,000 to £49,999",
+    "£50,000 to £74,999",
+    "£75,000 to £99,999",
+    "£100,000 or more",
+    "Don't know",
+]
+
 CORP_MCQ = [
     ("division", "Your division / function", None, "text"),
     ("job_level", "Your job level",
@@ -159,6 +205,7 @@ WAVES = {
         "snapshot_kind": "worker",
         "company_capture": False,
         "has_live": True,
+        "has_demographics": True,
         "page_title": "AI & your work — a short conversation",
         "banner": ("🔧 **Prototype / illustrative only.** A working demo of the AI "
                    "interview technology for the Resolution Foundation–LSE study on "
