@@ -1,28 +1,27 @@
-"""Live-voice arm (beta): ElevenLabs Agents — streaming, interruptible voice.
+"""Live-voice arm: ElevenLabs Agents, streaming and interruptible.
 
-This is an ADDITIONAL modality that sits alongside the existing record-transcribe-
-play voice arm (voice.py); it does not replace it. It embeds the ElevenLabs Convai
-widget, which runs the whole real-time pipeline (continuous mic, voice-activity
-detection, streaming STT, streaming LLM, streaming TTS with barge-in) on
-ElevenLabs' infrastructure, with **Claude as the selected LLM** behind the agent.
-That gets perceived latency well under a second and makes the conversation
-interruptible — the thing Streamlit's play-a-finished-clip loop structurally can't do.
+Embeds the ElevenLabs Convai widget, which runs the whole real-time pipeline
+(continuous mic, voice-activity detection, streaming STT, streaming LLM,
+streaming TTS with barge-in) on ElevenLabs' infrastructure, with Claude as the
+selected LLM behind the agent. This is now the only interview modality: the text
+arm and the record-transcribe-play arm were removed for the pilot.
 
-The interview instrument and the respondent's pre-interview context are carried into
-the agent as *dynamic variables* set at conversation start, so the same guide drives
-this arm as the text / slow-voice arms. Keys are UPPERCASE to match the placeholders
-in the prompt files verbatim ({{PARTNER}}, {{CAPTURED_VARS}}, {{MODULE_LETTER}}, …),
-so the agent's dashboard prompt can be a near-verbatim paste of the bundled guide:
-    {{PARTNER}} {{CAPTURED_VARS}} {{MODULE_LETTER}} {{MODULE}} {{TRACK}}
+The respondent's pre-interview context is carried into the agent as dynamic
+variables set at conversation start. Keys are UPPERCASE to match the placeholders
+in the prompt file verbatim, so the dashboard prompt can be a near-verbatim paste
+of `prompt_worker_live_v0.2.md`. That prompt references `{{CAPTURED_VARS}}` only;
+PARTNER and INSTRUMENT are still sent because ElevenLabs fails a conversation
+outright if a variable the agent references is not supplied, and the dashboard
+copy is not something this repo can see.
 
-Requires an agent created in the ElevenLabs dashboard (LLM = Claude Sonnet, voice =
-the British "Alice") and its id in secret ELEVENLABS_AGENT_ID. When that secret is
-unset, app.py hides the live-voice option and this module is never imported.
+Requires an agent created in the ElevenLabs dashboard, public with authentication
+disabled, and its id in the secret ELEVENLABS_AGENT_ID_WORKER.
 
-TODO (post-demo): retrieve the finished conversation transcript via the ElevenLabs
-conversation API (by conversation_id / webhook) and feed it into the same Opus
-snapshot extraction used by the other arms. Until then the beta arm is
-experience-only and finishes without a personalised snapshot.
+PROLIFIC_PID is the load-bearing addition: without it the ElevenLabs conversation
+record has no participant identifier, and transcripts cannot be matched to
+Prolific submissions or to the demographics rows this app writes. Retrieve it
+afterwards from `conversation_initiation_client_data` on
+GET /v1/convai/conversations/{conversation_id}.
 """
 import html
 import json
@@ -34,36 +33,44 @@ import config
 WIDGET_SRC = "https://unpkg.com/@elevenlabs/convai-widget-embed"
 
 
-def _dynamic_variables(wave, mcq, module_key, track):
-    """Context injected into the agent at conversation start. Mirrors the prompt
-    placeholders ({{PARTNER}}, {{CAPTURED_VARS}}, {{MODULE}}, {{TRACK}}) so the
-    dashboard agent is filled per respondent, exactly as build_prompt() fills the
-    text/voice arms. Partner stays generic (de-identified), matching config."""
+def _dynamic_variables(wave, mcq, prolific_pid=""):
+    """Context injected into the agent at conversation start. Partner stays
+    generic (de-identified), matching config: no partner is named to
+    respondents."""
     partner = wave.get("partner") or wave.get("partner_short") or "the research team"
     return {
         "PARTNER": partner,
         "CAPTURED_VARS": config.render_captured_vars(wave, mcq),
-        "MODULE_LETTER": module_key or "",
-        "MODULE": module_key or "",
-        "TRACK": track or "",
         "INSTRUMENT": wave.get("prompt_version", ""),
+        # The join key. Empty only if someone reached the app without a Prolific
+        # link, which for the pilot means the session is unmatchable.
+        "PROLIFIC_PID": prolific_pid or "",
     }
 
 
-def render_widget(agent_id, wave, mcq, module_key, track, height=620):
+def render_widget(agent_id, wave, mcq, prolific_pid="", height=620):
     """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
 
     dynamic-variables is passed as an HTML-escaped JSON string so free-text MCQ
-    answers containing quotes/ampersands can't break the attribute.
+    answers containing quotes or ampersands can't break the attribute.
 
-    No transcript display on the widget itself — decided against it (parked, not
-    proceeding for now); this stays a plain audio-only embed."""
-    dyn = html.escape(json.dumps(_dynamic_variables(wave, mcq, module_key, track)),
+    user-id is set as well as the dynamic variable. It is NOT in ElevenLabs'
+    documented widget attribute list, so it may be ignored; if it is honoured it
+    populates the top-level `user_id` field on the conversation record, which is
+    far easier to filter on than the initiation data. The dynamic variable is the
+    one to rely on.
+
+    No transcript display on the widget itself: decided against, parked."""
+    dyn = html.escape(json.dumps(_dynamic_variables(wave, mcq, prolific_pid)),
                       quote=True)
     agent = html.escape(str(agent_id), quote=True)
+    uid = html.escape(str(prolific_pid or ""), quote=True)
     markup = f"""
     <div style="display:flex;justify-content:center;padding-top:8px;">
-      <elevenlabs-convai agent-id="{agent}" dynamic-variables="{dyn}"></elevenlabs-convai>
+      <elevenlabs-convai
+        agent-id="{agent}"
+        user-id="{uid}"
+        dynamic-variables="{dyn}"></elevenlabs-convai>
     </div>
     <script src="{WIDGET_SRC}" async type="text/javascript"></script>
     """

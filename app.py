@@ -167,7 +167,8 @@ def step_live():
     st.write("**Tap Start below** to begin. Talk naturally, and you can interrupt "
              "just like a phone call. Allow microphone access when asked. "
              "**When the interviewer says you're done, tap Finish** underneath.")
-    live_voice.render_widget(agent_id, config.WAVE, st.session_state.mcq, None, None)
+    live_voice.render_widget(agent_id, config.WAVE, st.session_state.mcq,
+                            st.session_state.get("prolific_pid", ""))
     st.warning("Said goodbye? Tap Finish to submit your answers.")
     if st.button("✅ I've finished the conversation", type="primary"):
         _finish()

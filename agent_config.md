@@ -27,11 +27,26 @@ recorded here.
 
 ## Dynamic variables
 
-Only one: `{{CAPTURED_VARS}}`, set at conversation start by `live_voice.py` from
-the pre-interview questions. `live_voice._dynamic_variables` also sends
-`PARTNER`, `MODULE_LETTER`, `MODULE` and `TRACK`; the v0.2 prompt does not
-reference any of them, and `MODULE_LETTER`, `MODULE` and `TRACK` now resolve
-empty because the module machinery was removed.
+Sent by `live_voice.py` at conversation start:
+
+| Variable | Purpose |
+|---|---|
+| `CAPTURED_VARS` | The pre-interview answers. The only one the v0.2 prompt references. |
+| `PROLIFIC_PID` | The join key. Read it back from `conversation_initiation_client_data` on `GET /v1/convai/conversations/{id}`. |
+| `PARTNER` | Resolves to "the research team"; no partner is named to respondents. |
+| `INSTRUMENT` | The prompt version string, for provenance. |
+
+PARTNER and INSTRUMENT are sent although v0.2 does not reference them, because
+ElevenLabs fails a conversation outright if the agent references a variable that
+was not supplied, and the dashboard prompt is not something the repo can see.
+`MODULE_LETTER`, `MODULE` and `TRACK` were removed with the module machinery: if
+the dashboard prompt still mentions any of them, the call will fail loudly rather
+than silently substituting blanks. That is deliberate.
+
+The widget also sets `user-id` to the PID. That attribute is not in ElevenLabs'
+documented widget list, so it may be ignored; if honoured it populates the
+top-level `user_id` field on the conversation record, which is easier to filter
+on. Do not rely on it.
 
 ## First message
 

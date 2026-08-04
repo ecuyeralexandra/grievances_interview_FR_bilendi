@@ -64,17 +64,12 @@ These are blocking, not cosmetic:
 
 1. **No durable storage.** `storage.save_session` writes to `./transcripts`,
    which is ephemeral on Streamlit Community Cloud. Every restart loses the
-   pre-interview answers and demographics collected so far.
-2. **No participant id in the ElevenLabs record.** `live_voice.py` does not pass
-   `PROLIFIC_PID`, so transcripts cannot be matched to submissions, to the
-   demographics rows, or to Prolific's demographic export.
-3. **No return-to-Prolific button** on the final screen, so submissions record as
-   `NOCODE`.
-4. **Consent has unresolved claims:** the third-party AI provider is not named,
+   pre-interview answers and demographics collected so far. The Prolific IDs and
+   both question blocks are captured correctly; only the backend is missing.
+2. **Consent has unresolved claims:** the third-party AI provider is not named,
    and the audio-retention promise has not been checked against the ElevenLabs
    workspace retention setting. The agent restates both aloud, so the written and
    spoken versions must be fixed together.
-5. **Agent config is not version controlled.** Model, temperature, first message
-   and the running prompt live only in the ElevenLabs dashboard, so what ran
-   cannot be reconstructed from this repo.
-6. **LSE ethics clearance** for interviewing real Prolific participants.
+3. **LSE ethics clearance** for interviewing real Prolific participants.
+4. **Agent config lives in the dashboard.** `agent_config.md` is the record, and
+   keeping the two in step is manual.

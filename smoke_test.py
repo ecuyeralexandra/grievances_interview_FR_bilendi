@@ -107,11 +107,16 @@ def run():
               not config.POSTCODE_OUTWARD.match(bad))
 
     # --- live-voice dynamic variables ------------------------------------
-    dv = live_voice._dynamic_variables(config.WAVE, MCQ, None, None)
-    check("dyn vars keys match prompt placeholders",
-          {"PARTNER", "CAPTURED_VARS", "MODULE_LETTER", "MODULE", "TRACK"} <= set(dv))
+    dv = live_voice._dynamic_variables(config.WAVE, MCQ, "TESTPID123")
+    check("dyn vars carry the prompt placeholder", "CAPTURED_VARS" in dv)
     check("partner de-identified", dv["PARTNER"] == "the research team")
     check("captured vars carried", "Data analyst" in dv["CAPTURED_VARS"])
+    # the join key: without it, transcripts cannot be matched to submissions
+    check("prolific pid carried", dv["PROLIFIC_PID"] == "TESTPID123")
+    check("pid defaults to empty, never None",
+          live_voice._dynamic_variables(config.WAVE, MCQ)["PROLIFIC_PID"] == "")
+    check("dead module vars gone",
+          not {"MODULE_LETTER", "MODULE", "TRACK"} & set(dv))
     json.dumps(dv)  # must survive the HTML attribute
     check("dyn vars JSON-serialisable", True)
 
