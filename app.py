@@ -51,6 +51,11 @@ def _init():
         ss.step = "gate"
         ss.session_id = uuid.uuid4().hex[:12]
         ss.prolific_pid = st.query_params.get("PROLIFIC_PID", "")
+        ss.prolific_study_id = st.query_params.get("STUDY_ID", "")
+        ss.prolific_session_id = st.query_params.get("SESSION_ID", "")
+        # Passcode passed in the URL by Prolific so participants type nothing.
+        # NOT a secret: it is visible on the study page and in browser history.
+        ss.url_passcode = st.query_params.get("pc", "")
         ss.authed = False
         ss.mcq = {}
         ss.demographics = {}
@@ -71,6 +76,8 @@ def _save(event):
             "id": ss.get("session_id"),
             "event": event,
             "prolific_pid": ss.get("prolific_pid", ""),
+            "prolific_study_id": ss.get("prolific_study_id", ""),
+            "prolific_session_id": ss.get("prolific_session_id", ""),
             "instrument": config.WAVE["prompt_version"],
             "app_version": APP_VERSION,
             "mcq": ss.get("mcq", {}),
@@ -82,19 +89,24 @@ def _save(event):
 
 # --- steps ----------------------------------------------------------------
 def step_gate():
-    st.title("💬 " + config.WAVE["page_title"].split(" — ")[0])
+    ss = st.session_state
     pc = passcode()
     if not pc:
         # No passcode configured: fine locally, wrong in the field.
-        st.session_state.authed = True
+        ss.authed = True
         goto("landing"); st.rerun()
+    if ss.get("url_passcode") == pc:
+        # Arrived from Prolific with ?pc=... in the URL: skip the gate.
+        ss.authed = True
+        goto("landing"); st.rerun()
+    st.title("💬 " + config.WAVE["page_title"].split(" — ")[0])
     st.write("Please enter the passcode from the study page.")
     with st.form("passcode_form"):
         entered = st.text_input("Passcode", type="password")
         submitted = st.form_submit_button("Enter", type="primary")
     if submitted:
         if entered == pc:
-            st.session_state.authed = True
+            ss.authed = True
             goto("landing"); st.rerun()
         else:
             st.error("Incorrect passcode.")

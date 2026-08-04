@@ -47,6 +47,17 @@ streamlit run app.py
 Add `?debug=1` to show build and session info in the sidebar. Add
 `?PROLIFIC_PID=TESTPID123` to simulate arriving from Prolific.
 
+## Prolific study URL
+
+```
+https://<app>.streamlit.app/?pc=<PASSCODE_WORKER>&PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}
+```
+
+`pc` matching `PASSCODE_WORKER` skips the gate so participants type nothing. It is
+not a secret: it appears on the Prolific study page and in browser history. Its
+only job is to stop the link being casually shared. All three Prolific IDs are
+recorded in the session row; `PROLIFIC_PID` is the join key.
+
 ## Not ready for fielding
 
 These are blocking, not cosmetic:
