@@ -8,3 +8,8 @@ voice_samples/
 __pycache__/
 *.pyc
 .venv/
+# API dumps: full instrument and participant transcripts, never commit
+agent_dump.json
+conv_dump.json
+workflow_patch.json
+charlie_agent.json
