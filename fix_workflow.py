@@ -38,6 +38,37 @@ CAP_OVERRIDES = {"t5_bigger_picture": 3}
 # ahead of it in edge_order. Shortening it and moving it to the front tests
 # whether order is what decides.
 SHORTCUT_CONDITION = "The respondent said the word banana."
+SHORTCUT_EDGE_ID = "edge_test_shortcut_banana"
+
+
+def ensure_shortcut(workflow, labels):
+    """Guarantee a banana edge from the first stage straight to the End node.
+
+    A PATCH replaces the workflow wholesale, so an edge added in the dashboard
+    vanishes the moment we patch from a dump that predates it. Creating it here
+    means it survives every patch.
+    """
+    first = next((nid for nid, n in workflow["nodes"].items()
+                  if (n.get("label") or "") == "t1_work"), None)
+    end = next((nid for nid, n in workflow["nodes"].items()
+                if n.get("type") == "end"), None)
+    if not (first and end):
+        print("  ! could not find t1_work or an end node, shortcut not added")
+        return
+    workflow["edges"][SHORTCUT_EDGE_ID] = {
+        "source": first,
+        "target": end,
+        "forward_condition": {
+            "label": "TEST SHORTCUT - DELETE BEFORE FIELDING",
+            "type": "llm",
+            "condition": SHORTCUT_CONDITION,
+        },
+        "backward_condition": None,
+    }
+    order = workflow["nodes"][first].get("edge_order") or []
+    order = [e for e in order if e != SHORTCUT_EDGE_ID]
+    workflow["nodes"][first]["edge_order"] = [SHORTCUT_EDGE_ID] + order
+    print("  - shortcut edge t1_work -> End created, first in edge_order")
 
 
 def main():
@@ -54,19 +85,13 @@ def main():
     labels = {nid: node.get("label") or nid
               for nid, node in workflow["nodes"].items()}
 
+    ensure_shortcut(workflow, labels)
+
     changed = 0
     for eid, edge in workflow["edges"].items():
         cond = edge.get("forward_condition") or {}
 
-        # Shorten the test shortcut's condition: a single plain sentence gives
-        # the routing model less room to disagree with itself.
-        if cond.get("type") == "llm" and "banana" in (
-                cond.get("condition") or "").lower():
-            cond["condition"] = SHORTCUT_CONDITION
-            print(f"  - shortcut: condition simplified")
-            continue
-
-        if cond.get("type") != "expression":
+        if cond.get("type") == "llm":
             continue
         right = (cond.get("expression") or {}).get("right") or {}
         try:

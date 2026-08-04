@@ -10,17 +10,23 @@ user-id attribute and as a dynamic variable. The list endpoint is filtered by
 agent and by call start time so we only look at conversations from this session.
 
 WHAT COUNTS AS FINISHED
-The workflow's only exit is the End node, and ElevenLabs records reaching it at
-  metadata.features_usage.workflow.end_node.used
-That boolean is the whole test. Confirmed against a real conversation dump.
+When a workflow End node terminates a call, it invokes the end_call system tool
+with a distinctive reason, recorded in the transcript's tool results:
+
+    steps[].type == "nested_tools"
+    results[].tool_name == "end_call"
+    result.reason == "Ending call as part of a workflow route."
+
+That is the test. Verified against a real conversation dump.
+
+NOTE metadata.features_usage.workflow.end_node.used reads FALSE even on a
+conversation the End node demonstrably terminated, so it cannot be used. Neither
+can termination_reason alone ("end_call tool was called."), because the agent also
+calls end_call itself on a harm or illegality disclosure, which is emphatically
+not a completed interview.
 
 Deliberately NO duration fallback. A duration threshold would pass a participant
 who left the tab open in silence, which is the gaming this gate exists to stop.
-If the flag is missing from a response, reached_end returns None and the gate
-blocks, logging loudly, rather than guessing in the participant's favour.
-
-Note termination_reason is free text ("Failed to evaluate expression"), not an
-enum, so it is used only as evidence in the log, never as the test.
 """
 import json
 import urllib.error
@@ -33,11 +39,26 @@ API_ROOT = "https://api.elevenlabs.io/v1/convai"
 LIVE_STATUSES = {"done", "processing"}
 
 
+# The reason string an End node supplies when it terminates the call. An agent
+# ending the call itself (guardrail path) produces a different reason.
+WORKFLOW_END_REASON = "workflow route"
+
+
 def _get(path, api_key, timeout=10):
     req = urllib.request.Request(f"{API_ROOT}{path}",
                                  headers={"xi-api-key": api_key})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        # Read the body: ElevenLabs puts the actual reason there, and without it
+        # every failure looks like an opaque "HTTP Error 422".
+        body = ""
+        try:
+            body = exc.read().decode("utf-8")[:400]
+        except Exception:
+            pass
+        raise RuntimeError(f"HTTP {exc.code} on {path}: {body}") from None
 
 
 def _duration(conv):
@@ -73,32 +94,39 @@ def matches_pid(conv, pid):
 def reached_end(conv):
     """Did the workflow reach its End node?
 
-    Returns (True, evidence) / (False, evidence) / (None, reason). None means the
-    response carried no flag, so the caller must block rather than assume.
-    Pure function.
+    Returns (True, evidence) or (False, evidence). Pure function.
+
+    Looks for the end_call invocation an End node makes, identified by its reason
+    string. Walks the transcript's tool results structurally, then falls back to a
+    substring scan in case the nesting shape differs.
     """
     meta = conv.get("metadata") or {}
+    if meta.get("error"):
+        err = meta["error"]
+        return False, f"errored: {err.get('reason') or err}"
 
-    err = meta.get("error")
-    if err:
-        return False, f"conversation errored: {err.get('reason') or err}"
+    for turn in conv.get("transcript") or []:
+        for res in turn.get("tool_results") or []:
+            result = res.get("result")
+            if not isinstance(result, dict):
+                continue
+            for step in result.get("steps") or []:
+                node_id = step.get("node_id")
+                for inner in step.get("results") or []:
+                    if inner.get("tool_name") != "end_call":
+                        continue
+                    reason = ((inner.get("result") or {}).get("reason") or "")
+                    if WORKFLOW_END_REASON in reason.lower():
+                        return True, f"end node {node_id} called end_call"
 
-    workflow = (meta.get("features_usage") or {}).get("workflow") or {}
-    end_node = workflow.get("end_node")
-    if isinstance(end_node, dict) and "used" in end_node:
-        used = bool(end_node["used"])
-        return used, f"end_node.used={used}"
+    # Structural walk found nothing: scan the serialised transcript, in case the
+    # nesting differs from the shape observed so far.
+    blob = json.dumps(conv.get("transcript") or []).lower()
+    if WORKFLOW_END_REASON in blob and "end_call" in blob:
+        return True, "workflow-route end_call found in transcript"
 
-    # No flag. Report the last node reached, which is useful in the log even
-    # though it cannot substitute for the flag: an abandoned final stage looks
-    # the same as a completed one.
-    nodes = [t.get("agent_metadata", {}).get("workflow_node_id")
-             for t in (conv.get("transcript") or [])
-             if isinstance(t.get("agent_metadata"), dict)]
-    nodes = [n for n in nodes if n]
-    if nodes:
-        return None, f"no end_node flag; last node {nodes[-1]}"
-    return None, "no end_node flag and no node history"
+    reason = meta.get("termination_reason") or ""
+    return False, f"no workflow-route end_call; termination_reason={reason!r}"
 
 
 def find_interview(api_key, agent_id, pid, since_unix, debug=False):
@@ -120,7 +148,7 @@ def find_interview(api_key, agent_id, pid, since_unix, debug=False):
     })
     try:
         listing = _get(f"/conversations?{query}", api_key)
-    except (urllib.error.URLError, urllib.error.HTTPError, ValueError,
+    except (urllib.error.URLError, RuntimeError, ValueError,
             TimeoutError) as exc:
         return "error", str(exc)
 

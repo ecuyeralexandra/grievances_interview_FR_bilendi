@@ -147,29 +147,32 @@ def run():
     check("empty pid matches nothing", not verify.matches_pid({"user_id": ""}, ""))
     check("missing pid fields match nothing", not verify.matches_pid({}, pid))
 
-    # the End node flag is the whole test; confirmed against a real dump at
-    # metadata.features_usage.workflow.end_node.used
-    def _conv(used):
-        return {"metadata": {"features_usage": {"workflow": {
-            "end_node": {"enabled": True, "used": used}}}}}
-    check("end node reached counts as complete",
-          verify.reached_end(_conv(True))[0] is True)
-    check("end node not reached does not",
-          verify.reached_end(_conv(False))[0] is False)
+    # An End node terminating the call invokes end_call with a distinctive
+    # reason. Verified against a real dump; this is the whole test.
+    def _ended(reason):
+        return {"transcript": [{"tool_results": [{"result": {"steps": [
+            {"node_id": "node_end", "results": [
+                {"tool_name": "end_call", "result": {"reason": reason}}]}]}}]}]}
+    check("workflow-route end counts as complete", verify.reached_end(
+        _ended("Ending call as part of a workflow route."))[0] is True)
+    # the agent ending the call itself on a harm disclosure is NOT a completed
+    # interview, and must not open the gate
+    check("agent-initiated end does not count", verify.reached_end(
+        _ended("Respondent disclosed risk of harm."))[0] is False)
     check("errored conversation never counts", verify.reached_end(
-        {"metadata": {"error": {"reason": "Failed to evaluate expression"},
-                      "features_usage": {"workflow": {
-                          "end_node": {"used": True}}}}})[0] is False)
-    # missing flag must block, not pass: no duration fallback by design
-    check("missing flag returns None, not a pass",
-          verify.reached_end({"status": "done"})[0] is None)
-    check("missing flag still reports the last node",
-          "node_01" in verify.reached_end(
-              {"transcript": [{"agent_metadata":
-                              {"workflow_node_id": "node_01abc"}}]})[1])
+        {"metadata": {"error": {"reason": "Failed to evaluate expression"}}}
+    )[0] is False)
+    check("no tool calls at all does not count",
+          verify.reached_end({"status": "done"})[0] is False)
+    # features_usage.workflow.end_node.used reads False even on a conversation
+    # the End node demonstrably ended, so it must not be trusted
+    check("end_node.used is ignored", verify.reached_end(
+        {"metadata": {"features_usage": {"workflow": {
+            "end_node": {"used": True}}}}})[0] is False)
+    # a long silent call must still fail: no duration fallback by design
     check("long silent call does not pass on duration",
           verify.reached_end({"status": "done",
-                             "call_duration_secs": 1200})[0] is None)
+                             "call_duration_secs": 1200})[0] is False)
 
     check("duration read from metadata too", verify._duration(
         {"metadata": {"call_duration_secs": 600}}) == 600)
