@@ -6,12 +6,10 @@ Three secrets are read, and nothing else:
   PROLIFIC_COMPLETION_URL     the redirect that registers the submission
 
 Two more are optional:
-  ELEVENLABS_API_KEY  server-side interview verification. Without it the app
-                      cannot check that an interview happened and lets everyone
-                      through unverified.
-  TEST_TOKEN          enables the ?test=<token> shortcuts. Leave UNSET in the
-                      field: with it set, anyone who guesses the token can skip
-                      the interview and still reach the completion code.
+  ELEVENLABS_API_KEY  server-side interview verification. REQUIRED in the field:
+                      without it the app cannot confirm an interview happened.
+  ELEVENLABS_DEBUG    set to "1" to log the full conversation JSON on each
+                      verification check, for pinning down field names.
 
 No model API keys: the text and record-transcribe-play arms are gone, so there
 are no direct Anthropic or OpenAI calls left. Claude runs as the LLM *inside*
@@ -62,7 +60,8 @@ def elevenlabs_api_key():
     return _secret("ELEVENLABS_API_KEY")
 
 
-def test_token():
-    """Enables ?test=<token> shortcuts past the interview and the forms. MUST be
-    unset when fielding."""
-    return _secret("TEST_TOKEN")
+def debug_conversations():
+    """When "1", every verification check logs the raw conversation JSON. Use it
+    to find which field records that the workflow reached its End node, then
+    turn it off: the logs will contain what participants said."""
+    return _secret("ELEVENLABS_DEBUG") == "1"

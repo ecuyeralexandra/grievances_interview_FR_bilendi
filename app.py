@@ -20,8 +20,8 @@ import config
 import live_voice
 import storage
 import verify
-from clients import (completion_url, elevenlabs_agent_id, elevenlabs_api_key,
-                     passcode, test_token)
+from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
+                     elevenlabs_api_key, passcode)
 
 APP_VERSION = "v0.3-pilot"
 
@@ -59,11 +59,6 @@ def _init():
         # Passcode passed in the URL by Prolific so participants type nothing.
         # NOT a secret: it is visible on the study page and in browser history.
         ss.url_passcode = st.query_params.get("pc", "")
-        # ?test=<TEST_TOKEN> unlocks shortcuts past the interview and the forms.
-        # Token-gated rather than a bare ?test=1 so a guessed URL cannot be used
-        # to skip the interview and still collect the completion code.
-        tok = test_token()
-        ss.test_mode = bool(tok) and st.query_params.get("test", "") == tok
         # Unix time the session began: bounds the conversation search so we
         # cannot match someone else's earlier interview.
         ss.started_unix = int(time.time())
@@ -98,8 +93,6 @@ def _save(event):
             "verify_detail": ss.get("verify_detail", ""),
             "conversation_id": ss.get("conversation_id", ""),
             "interview_seconds": ss.get("interview_seconds"),
-            # Test sessions MUST be excludable from analysis.
-            "test_mode": ss.get("test_mode", False),
             "instrument": config.WAVE["prompt_version"],
             "app_version": APP_VERSION,
             "mcq": ss.get("mcq", {}),
@@ -166,83 +159,70 @@ def step_mcq():
         _save("mcq_submitted")
         goto("live"); st.rerun()
 
-    def _fill():
-        st.session_state.mcq = dict(config.TEST_MCQ)
-        _save("mcq_submitted_test")
-        goto("live"); st.rerun()
-
-    _test_panel("Fill with test answers", _fill)
-
 
 def _finish_gate():
-    """Let the participant move on only once ElevenLabs confirms an interview of
-    plausible length. Deliberately NOT a hard gate: after three failed checks they
-    can continue anyway with verified=False recorded. A mic failure or a
-    slow-finalising conversation must not leave someone unable to submit."""
+    """HARD gate: the participant cannot reach the demographics, and therefore the
+    completion code, until ElevenLabs confirms the workflow reached its End node.
+
+    There is deliberately no self-serve bypass. A bypass button is the thing
+    someone gaming for payment would find first. Genuine failures are routed to a
+    human instead: the participant is told to message us on Prolific, and the
+    failure is logged loudly so we can approve them manually."""
     ss = st.session_state
     api_key = elevenlabs_api_key()
 
-    def _advance():
-        _save("interview_finished")
-        goto("demographics")
-        st.rerun()
-
     if not api_key:
-        # No key configured: cannot verify, so do not pretend to.
-        print("WARNING: ELEVENLABS_API_KEY unset, interviews unverified",
+        # Cannot verify. Failing open would let anyone through; failing closed
+        # would strand everyone. Fail closed and shout, because this is a
+        # deployment error, not a participant error.
+        print("FATAL: ELEVENLABS_API_KEY unset, cannot verify interviews",
               flush=True)
-        st.warning("Said goodbye? Tap Finish to submit your answers.")
-        if st.button("✅ I've finished the conversation", type="primary"):
-            _advance()
+        st.error("Sorry, we can't confirm your interview right now. This is a "
+                 "fault at our end. Please message us on Prolific and we'll "
+                 "sort it out.")
         return
 
-    st.warning("Once the interviewer has said goodbye, tap below.")
+    st.warning("Once the interviewer has said goodbye, tap below to continue.")
     if st.button("✅ I've finished the conversation", type="primary"):
         ss.verify_attempts += 1
         with st.spinner("Checking your interview..."):
             result, detail = verify.find_interview(
                 api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
-                ss.get("started_unix", 0))
+                ss.get("started_unix", 0), debug=debug_conversations())
+        if isinstance(detail, dict):
+            ss.conversation_id = detail.get("conversation_id", "")
+            ss.interview_seconds = verify._duration(detail)
+            evidence = detail.get("_verify_evidence", "")
+        else:
+            evidence = str(detail or "")
+
         if result == "complete":
             ss.verified = True
-            ss.verify_detail = "complete"
-            ss.conversation_id = detail.get("conversation_id", "")
-            ss.interview_seconds = verify._duration(detail)
-            _advance()
-        elif result == "too_short":
-            ss.conversation_id = detail.get("conversation_id", "")
-            ss.interview_seconds = verify._duration(detail)
-            ss.verify_detail = f"too_short:{ss.interview_seconds}s"
-            st.error("It looks like the conversation ended early. If the "
-                     "interviewer hasn't finished with you yet, carry on above "
-                     "and tap Finish once they've said goodbye.")
+            ss.verify_detail = f"complete ({evidence})"
+            _save("interview_finished")
+            goto("demographics"); st.rerun()
+        elif result == "unfinished":
+            ss.verify_detail = f"unfinished ({evidence})"
+            st.error("It looks like the interview didn't reach the end. Please "
+                     "carry on with the interviewer above, and tap this again "
+                     "once they've said goodbye.")
         elif result == "not_found":
             ss.verify_detail = "not_found"
-            st.info("We can't see a completed interview yet. If you've just said "
-                    "goodbye, give it a few seconds and tap again.")
+            st.info("We can't see your interview yet. If you've only just "
+                    "finished, give it a few seconds and tap again.")
         else:
-            ss.verify_detail = f"error:{detail}"
-            print(f"VERIFY ERROR {ss.get('session_id')}: {detail}", flush=True)
-            st.info("We couldn't check just now. Tap again in a moment.")
+            ss.verify_detail = f"error:{evidence}"
+            print(f"VERIFY ERROR {ss.get('session_id')}: {evidence}", flush=True)
+            st.info("We couldn't check just now. Please tap again in a moment.")
 
     if ss.get("verify_attempts", 0) >= 3 and not ss.get("verified"):
+        print(f"VERIFY STUCK session={ss.get('session_id')} "
+              f"pid={ss.get('prolific_pid')} detail={ss.get('verify_detail')}",
+              flush=True)
         st.divider()
-        st.caption("Still stuck? Carry on and we'll sort it out at our end. "
-                   "You won't be penalised.")
-        if st.button("Continue anyway"):
-            ss.verified = False
-            _advance()
-
-
-def _test_panel(label, action):
-    """Shortcut past a step, shown only with ?test=<TEST_TOKEN>. Every session
-    that uses one is flagged test_mode so it can be excluded from analysis."""
-    if not st.session_state.get("test_mode"):
-        return
-    st.divider()
-    st.caption("TEST MODE")
-    if st.button(label):
-        action()
+        st.caption("Still not working after finishing the interview? Send us a "
+                   "message on Prolific and we'll approve your submission "
+                   "manually. You won't lose your payment.")
 
 
 def step_live():
@@ -266,14 +246,6 @@ def step_live():
     live_voice.render_widget(agent_id, config.WAVE, ss.mcq,
                              ss.get("prolific_pid", ""))
     _finish_gate()
-
-    def _skip():
-        ss.verified = False
-        ss.verify_detail = "skipped_test_mode"
-        _save("interview_skipped_test")
-        goto("demographics"); st.rerun()
-
-    _test_panel("Skip the interview", _skip)
 
 
 def step_demographics():
@@ -349,13 +321,6 @@ def step_demographics():
         ss.demographics = d
         _save("demographics_submitted")
         goto("done"); st.rerun()
-
-    def _fill():
-        ss.demographics = dict(config.TEST_DEMOGRAPHICS)
-        _save("demographics_submitted_test")
-        goto("done"); st.rerun()
-
-    _test_panel("Fill with test answers", _fill)
 
 
 def _completion_code(url):

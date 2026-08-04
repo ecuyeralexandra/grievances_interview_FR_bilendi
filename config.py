@@ -195,38 +195,6 @@ WAVE = {
 }
 
 
-# --- Test fixtures ---------------------------------------------------------
-# Used only by the ?test=<TEST_TOKEN> shortcuts, so a developer doesn't have to
-# fill both forms on every pass. Sessions using them are flagged test_mode in the
-# saved record and must be excluded from analysis.
-TEST_MCQ = {
-    "job_title": "TEST data analyst",
-    "sector": "Finance / insurance",
-    "employer_size": "250–999",
-    "region": "London",
-    "tenure": "3–5 years",
-    "employment_status": "Employee, full-time",
-    "ai_use": "Yes, regularly",
-    "ai_tools": ["ChatGPT", "Copilot"],
-}
-
-TEST_DEMOGRAPHICS = {
-    "year_of_birth": "1990",
-    "gender": "Woman",
-    "in_uk": "Yes",
-    "postcode_outward": "SW1A",
-    "country_of_residence": "United Kingdom",
-    "country_of_residence_iso": "GB",
-    "education": "Bachelor's degree",
-    "marital_status": "Single, never married",
-    "children": "0",
-    "country_of_birth": "United Kingdom",
-    "country_of_birth_iso": "GB",
-    "born_uk": "Yes",
-    "household_income": "£35,000 to £49,999",
-}
-
-
 def render_captured_vars(wave: dict, mcq: dict) -> str:
     lines = []
     for key, label, _opts, _kind in wave["mcq"]:
