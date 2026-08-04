@@ -9,6 +9,7 @@ the Prolific pilot; see git history to recover any of them.
 
 Run locally:  streamlit run app.py
 """
+import time
 import uuid
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
@@ -18,7 +19,9 @@ import streamlit as st
 import config
 import live_voice
 import storage
-from clients import completion_url, elevenlabs_agent_id, passcode
+import verify
+from clients import (completion_url, elevenlabs_agent_id, elevenlabs_api_key,
+                     passcode, test_token)
 
 APP_VERSION = "v0.3-pilot"
 
@@ -56,6 +59,17 @@ def _init():
         # Passcode passed in the URL by Prolific so participants type nothing.
         # NOT a secret: it is visible on the study page and in browser history.
         ss.url_passcode = st.query_params.get("pc", "")
+        # ?test=<TEST_TOKEN> unlocks shortcuts past the interview and the forms.
+        # Token-gated rather than a bare ?test=1 so a guessed URL cannot be used
+        # to skip the interview and still collect the completion code.
+        tok = test_token()
+        ss.test_mode = bool(tok) and st.query_params.get("test", "") == tok
+        # Unix time the session began: bounds the conversation search so we
+        # cannot match someone else's earlier interview.
+        ss.started_unix = int(time.time())
+        ss.verified = None
+        ss.verify_detail = ""
+        ss.verify_attempts = 0
         ss.authed = False
         ss.mcq = {}
         ss.demographics = {}
@@ -78,6 +92,14 @@ def _save(event):
             "prolific_pid": ss.get("prolific_pid", ""),
             "prolific_study_id": ss.get("prolific_study_id", ""),
             "prolific_session_id": ss.get("prolific_session_id", ""),
+            # Interview verification. verified is True/False/None (not checked).
+            # Approve on Prolific from this rather than eyeballing the dashboard.
+            "verified": ss.get("verified"),
+            "verify_detail": ss.get("verify_detail", ""),
+            "conversation_id": ss.get("conversation_id", ""),
+            "interview_seconds": ss.get("interview_seconds"),
+            # Test sessions MUST be excludable from analysis.
+            "test_mode": ss.get("test_mode", False),
             "instrument": config.WAVE["prompt_version"],
             "app_version": APP_VERSION,
             "mcq": ss.get("mcq", {}),
@@ -144,11 +166,90 @@ def step_mcq():
         _save("mcq_submitted")
         goto("live"); st.rerun()
 
+    def _fill():
+        st.session_state.mcq = dict(config.TEST_MCQ)
+        _save("mcq_submitted_test")
+        goto("live"); st.rerun()
+
+    _test_panel("Fill with test answers", _fill)
+
+
+def _finish_gate():
+    """Let the participant move on only once ElevenLabs confirms an interview of
+    plausible length. Deliberately NOT a hard gate: after three failed checks they
+    can continue anyway with verified=False recorded. A mic failure or a
+    slow-finalising conversation must not leave someone unable to submit."""
+    ss = st.session_state
+    api_key = elevenlabs_api_key()
+
+    def _advance():
+        _save("interview_finished")
+        goto("demographics")
+        st.rerun()
+
+    if not api_key:
+        # No key configured: cannot verify, so do not pretend to.
+        print("WARNING: ELEVENLABS_API_KEY unset, interviews unverified",
+              flush=True)
+        st.warning("Said goodbye? Tap Finish to submit your answers.")
+        if st.button("✅ I've finished the conversation", type="primary"):
+            _advance()
+        return
+
+    st.warning("Once the interviewer has said goodbye, tap below.")
+    if st.button("✅ I've finished the conversation", type="primary"):
+        ss.verify_attempts += 1
+        with st.spinner("Checking your interview..."):
+            result, detail = verify.find_interview(
+                api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
+                ss.get("started_unix", 0))
+        if result == "complete":
+            ss.verified = True
+            ss.verify_detail = "complete"
+            ss.conversation_id = detail.get("conversation_id", "")
+            ss.interview_seconds = verify._duration(detail)
+            _advance()
+        elif result == "too_short":
+            ss.conversation_id = detail.get("conversation_id", "")
+            ss.interview_seconds = verify._duration(detail)
+            ss.verify_detail = f"too_short:{ss.interview_seconds}s"
+            st.error("It looks like the conversation ended early. If the "
+                     "interviewer hasn't finished with you yet, carry on above "
+                     "and tap Finish once they've said goodbye.")
+        elif result == "not_found":
+            ss.verify_detail = "not_found"
+            st.info("We can't see a completed interview yet. If you've just said "
+                    "goodbye, give it a few seconds and tap again.")
+        else:
+            ss.verify_detail = f"error:{detail}"
+            print(f"VERIFY ERROR {ss.get('session_id')}: {detail}", flush=True)
+            st.info("We couldn't check just now. Tap again in a moment.")
+
+    if ss.get("verify_attempts", 0) >= 3 and not ss.get("verified"):
+        st.divider()
+        st.caption("Still stuck? Carry on and we'll sort it out at our end. "
+                   "You won't be penalised.")
+        if st.button("Continue anyway"):
+            ss.verified = False
+            _advance()
+
+
+def _test_panel(label, action):
+    """Shortcut past a step, shown only with ?test=<TEST_TOKEN>. Every session
+    that uses one is flagged test_mode so it can be excluded from analysis."""
+    if not st.session_state.get("test_mode"):
+        return
+    st.divider()
+    st.caption("TEST MODE")
+    if st.button(label):
+        action()
+
 
 def step_live():
     """Real-time interruptible voice conversation via ElevenLabs, Claude as the
     interviewer. The only interview modality: there is no typing fallback, so a
     participant whose microphone fails has to return the study on Prolific."""
+    ss = st.session_state
     agent_id = elevenlabs_agent_id()
     if not agent_id:
         st.error("Sorry, the interview isn't available right now. This is a fault "
@@ -158,20 +259,21 @@ def step_live():
         print("FATAL: ELEVENLABS_AGENT_ID_WORKER is not set", flush=True)
         return
 
-    def _finish():
-        _save("interview_finished")
-        goto("demographics")
-        st.rerun()
-
     st.caption(config.WAVE["banner"])
     st.write("**Tap Start below** to begin. Talk naturally, and you can interrupt "
              "just like a phone call. Allow microphone access when asked. "
              "**When the interviewer says you're done, tap Finish** underneath.")
-    live_voice.render_widget(agent_id, config.WAVE, st.session_state.mcq,
-                            st.session_state.get("prolific_pid", ""))
-    st.warning("Said goodbye? Tap Finish to submit your answers.")
-    if st.button("✅ I've finished the conversation", type="primary"):
-        _finish()
+    live_voice.render_widget(agent_id, config.WAVE, ss.mcq,
+                             ss.get("prolific_pid", ""))
+    _finish_gate()
+
+    def _skip():
+        ss.verified = False
+        ss.verify_detail = "skipped_test_mode"
+        _save("interview_skipped_test")
+        goto("demographics"); st.rerun()
+
+    _test_panel("Skip the interview", _skip)
 
 
 def step_demographics():
@@ -247,6 +349,13 @@ def step_demographics():
         ss.demographics = d
         _save("demographics_submitted")
         goto("done"); st.rerun()
+
+    def _fill():
+        ss.demographics = dict(config.TEST_DEMOGRAPHICS)
+        _save("demographics_submitted_test")
+        goto("done"); st.rerun()
+
+    _test_panel("Fill with test answers", _fill)
 
 
 def _completion_code(url):

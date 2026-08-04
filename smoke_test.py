@@ -124,6 +124,52 @@ def run():
     import clients
     check("no passcode default in repo", clients.passcode() is None)
     check("no agent id default in repo", clients.elevenlabs_agent_id() is None)
+    check("no api key default in repo", clients.elevenlabs_api_key() is None)
+    # TEST_TOKEN unset means the ?test= shortcuts are unreachable, which is the
+    # correct state for fielding
+    check("test shortcuts off by default", clients.test_token() is None)
+
+    # --- test fixtures fill every field the real forms require -------------
+    check("test MCQ covers every question",
+          set(config.TEST_MCQ) == {k for k, _l, _o, _t in config.WORKER_MCQ})
+    check("test MCQ values are valid options",
+          config.TEST_MCQ["sector"] in config.SECTORS
+          and config.TEST_MCQ["region"] in config.REGIONS
+          and config.TEST_MCQ["tenure"] in config.TENURE)
+    check("test demographics pass the postcode rule",
+          bool(config.POSTCODE_OUTWARD.match(
+              config.TEST_DEMOGRAPHICS["postcode_outward"])))
+    check("test demographics ISO codes agree with the names",
+          config.TEST_DEMOGRAPHICS["country_of_birth_iso"]
+          == config.country_code(config.TEST_DEMOGRAPHICS["country_of_birth"]))
+    check("test job title is identifiable as a test",
+          "TEST" in config.TEST_MCQ["job_title"])
+
+    # --- interview verification -------------------------------------------
+    import verify
+    pid = "TESTPID123"
+    check("matches on user_id", verify.matches_pid({"user_id": pid}, pid))
+    check("matches on dynamic variable", verify.matches_pid(
+        {"conversation_initiation_client_data":
+         {"dynamic_variables": {"PROLIFIC_PID": pid}}}, pid))
+    check("does not match another participant",
+          not verify.matches_pid({"user_id": "SOMEONEELSE"}, pid))
+    # an empty pid must never match, or unmatchable sessions would verify against
+    # the first conversation in the window
+    check("empty pid matches nothing", not verify.matches_pid({"user_id": ""}, ""))
+    check("missing pid fields match nothing", not verify.matches_pid({}, pid))
+    long_enough = {"status": "done", "call_duration_secs": verify.MIN_SECONDS + 1}
+    too_short = {"status": "done", "call_duration_secs": 30}
+    check("full-length conversation counts as complete",
+          verify.is_complete(long_enough))
+    check("short conversation does not", not verify.is_complete(too_short))
+    check("failed conversation does not", not verify.is_complete(
+        {"status": "failed", "call_duration_secs": 9999}))
+    check("duration read from metadata too", verify._duration(
+        {"metadata": {"call_duration_secs": 600}}) == 600)
+    check("missing duration reads as zero", verify._duration({}) == 0)
+    check("no api key returns an error, not a pass",
+          verify.find_interview("", "agent", pid, 0)[0] == "error")
 
     print("\nAll smoke checks passed.")
 

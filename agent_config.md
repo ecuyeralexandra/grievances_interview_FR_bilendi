@@ -50,45 +50,40 @@ on. Do not rely on it.
 
 ## First message
 
-Delivered verbatim before the participant speaks. It carries the spoken consent,
-so the system prompt deliberately does not repeat it. Any change here must be
-matched in the on-screen consent text in `app.py` (`CONSENT`), because a
-participant hears this immediately after reading that.
+Delivered verbatim before the participant speaks. Deliberately short, about 60
+words: consent is given in writing on the previous screen, so this is a spoken
+reaffirmation rather than the consent instrument. Retention, the provider names
+and the non-identification promise live in `CONSENT` in `app.py`, not here.
+
+What is here earns its place: the AI disclosure (required, and people should
+know), that it is recorded (this is a voice call), confidentiality (candour on
+unsanctioned AI use and job security depends on it), and permission to stop.
 
 ```
-Hello, and thanks very much for taking part. I'm an AI interviewer, and over the
-next twenty minutes or so I'd like to hear about your work, and how AI is or
-isn't showing up in it.
+Hi, and thanks for taking part. I'm an AI interviewer, and I'd like to hear about
+your work, and whether AI plays any part in it.
 
-A few quick things first. There are no right or wrong answers here, I'm
-interested in your actual experience. What you say is confidential to the
-research team and won't be shared with your employer, and nothing published will
-identify you or your employer. The conversation is recorded and turned into a
-written transcript, using ElevenLabs for the voice and Anthropic's Claude as the
-interviewer. RETENTION SENTENCE GOES HERE. There's no pressure at all, and you
-can stop at any point by closing the page.
-
-I'll ask about your work day to day, how AI came into it, what's changed for you
-as a result, and then a wider view at the end. Do take your time thinking about
-your answers, and just ask if you'd like me to repeat or explain anything.
+There are no right or wrong answers, I'm just interested in your experience. This
+is recorded, and it remains fully confidential: nothing will be shared with your
+employer. Take your time, and stop whenever you like.
 
 Ready to start?
 ```
 
-### The retention sentence is UNRESOLVED
+### Retention is UNRESOLVED, in `app.py` not here
 
-Check the ElevenLabs workspace audio and transcript retention settings, then use
-whichever of these is true. Do not field with a placeholder, and do not assert
-deletion that is not configured.
+Check the ElevenLabs workspace audio and transcript retention settings, then make
+`CONSENT` in `app.py` match. It currently promises deletion "at the latest by
+April 2027", which has not been checked against anything. Do not assert deletion
+that is not configured.
 
 - If audio deletion is configured: "The audio is deleted once we've checked it
   against the transcript, and after that only an anonymised transcript is kept."
 - If audio is retained: "The recording and the transcript are held securely, and
   only the research team can access them."
 
-The same sentence has to appear in `CONSENT` in `app.py`. Right now that text
-promises deletion "at the latest by April 2027", which has not been checked
-against anything.
+The system prompt no longer instructs the agent to speak any retention claim, so
+fixing the written text is sufficient.
 
 ## Open questions before fielding
 
