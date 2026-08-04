@@ -131,10 +131,15 @@ def run():
     # --- interview verification -------------------------------------------
     import verify
     pid = "TESTPID123"
-    check("matches on user_id", verify.matches_pid({"user_id": pid}, pid))
-    check("matches on dynamic variable", verify.matches_pid(
+    check("matches on the PROLIFIC_PID dynamic variable", verify.matches_pid(
         {"conversation_initiation_client_data":
          {"dynamic_variables": {"PROLIFIC_PID": pid}}}, pid))
+    check("matches on user_id as a fallback",
+          verify.matches_pid({"user_id": pid}, pid))
+    # ElevenLabs puts its own account id in user_id (user_1501...), which must
+    # never be mistaken for a Prolific id
+    check("elevenlabs account id is not a match",
+          not verify.matches_pid({"user_id": "user_1501kywdnprpfw4bjc"}, pid))
     check("does not match another participant",
           not verify.matches_pid({"user_id": "SOMEONEELSE"}, pid))
     # an empty pid must never match, or an unmatchable session would verify
@@ -142,20 +147,29 @@ def run():
     check("empty pid matches nothing", not verify.matches_pid({"user_id": ""}, ""))
     check("missing pid fields match nothing", not verify.matches_pid({}, pid))
 
-    # reached_end must distinguish agent-ended from participant-abandoned, and
-    # must say None rather than guess when the response carries nothing useful
-    check("agent-side end recognised", verify.reached_end(
-        {"metadata": {"termination_reason": "end_call_tool"}})[0] is True)
-    check("participant hangup not counted", verify.reached_end(
-        {"metadata": {"termination_reason": "client_disconnected"}})[0] is False)
-    check("end node in traversal recognised", verify.reached_end(
-        {"node_history": [{"type": "end"}]})[0] is True)
-    check("traversal without end node rejected", verify.reached_end(
-        {"node_history": [{"type": "override_agent"}]})[0] is False)
-    check("state flag honoured", verify.reached_end(
-        {"state": {"interview_complete": True}})[0] is True)
-    check("unknown shape returns None, not a pass",
+    # the End node flag is the whole test; confirmed against a real dump at
+    # metadata.features_usage.workflow.end_node.used
+    def _conv(used):
+        return {"metadata": {"features_usage": {"workflow": {
+            "end_node": {"enabled": True, "used": used}}}}}
+    check("end node reached counts as complete",
+          verify.reached_end(_conv(True))[0] is True)
+    check("end node not reached does not",
+          verify.reached_end(_conv(False))[0] is False)
+    check("errored conversation never counts", verify.reached_end(
+        {"metadata": {"error": {"reason": "Failed to evaluate expression"},
+                      "features_usage": {"workflow": {
+                          "end_node": {"used": True}}}}})[0] is False)
+    # missing flag must block, not pass: no duration fallback by design
+    check("missing flag returns None, not a pass",
           verify.reached_end({"status": "done"})[0] is None)
+    check("missing flag still reports the last node",
+          "node_01" in verify.reached_end(
+              {"transcript": [{"agent_metadata":
+                              {"workflow_node_id": "node_01abc"}}]})[1])
+    check("long silent call does not pass on duration",
+          verify.reached_end({"status": "done",
+                             "call_duration_secs": 1200})[0] is None)
 
     check("duration read from metadata too", verify._duration(
         {"metadata": {"call_duration_secs": 600}}) == 600)
