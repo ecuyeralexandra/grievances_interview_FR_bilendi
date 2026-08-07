@@ -165,9 +165,10 @@ def _finish_gate():
     completion code, until ElevenLabs confirms the workflow reached its End node.
 
     There is deliberately no self-serve bypass. A bypass button is the thing
-    someone gaming for payment would find first. Genuine failures are routed to a
-    human instead: the participant is told to message us on Prolific, and the
-    failure is logged loudly so we can approve them manually."""
+    someone gaming for payment would find first. Genuine failures are logged
+    loudly instead, so we can find them and approve manually. NOTE: the
+    on-screen prompt telling the participant to message us on Prolific was
+    removed, so a stuck participant now gets no route out from this screen."""
     ss = st.session_state
     api_key = elevenlabs_api_key()
 
@@ -188,7 +189,7 @@ def _finish_gate():
         with st.spinner("Checking your interview..."):
             result, detail = verify.find_interview(
                 api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
-                ss.get("started_unix", 0), debug=debug_conversations())
+                debug=debug_conversations())
         if isinstance(detail, dict):
             ss.conversation_id = detail.get("conversation_id", "")
             ss.interview_seconds = verify._duration(detail)
@@ -215,14 +216,15 @@ def _finish_gate():
             print(f"VERIFY ERROR {ss.get('session_id')}: {evidence}", flush=True)
             st.info("We couldn't check just now. Please tap again in a moment.")
 
+    # Surface the reason on screen with ?debug=1, so diagnosing a failing check
+    # doesn't mean digging through deployment logs.
+    if st.query_params.get("debug") == "1" and ss.get("verify_detail"):
+        st.code(ss.verify_detail, language=None)
+
     if ss.get("verify_attempts", 0) >= 3 and not ss.get("verified"):
         print(f"VERIFY STUCK session={ss.get('session_id')} "
               f"pid={ss.get('prolific_pid')} detail={ss.get('verify_detail')}",
               flush=True)
-        st.divider()
-        st.caption("Still not working after finishing the interview? Send us a "
-                   "message on Prolific and we'll approve your submission "
-                   "manually. You won't lose your payment.")
 
 
 def step_live():
