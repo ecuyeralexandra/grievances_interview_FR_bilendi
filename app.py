@@ -187,9 +187,18 @@ def _finish_gate():
     if st.button("✅ I've finished the conversation", type="primary"):
         ss.verify_attempts += 1
         with st.spinner("Checking your interview..."):
-            result, detail = verify.find_interview(
-                api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
-                debug=debug_conversations())
+            try:
+                result, detail = verify.find_interview(
+                    api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
+                    debug=debug_conversations())
+            except Exception as exc:
+                # find_interview is supposed to return ("error", reason) rather
+                # than raise, but an unhandled exception here took the whole app
+                # down and stranded the participant with no completion code and
+                # no way back. Degrade to the error branch instead, and keep the
+                # exception type so it is diagnosable from verify_detail.
+                result = "error"
+                detail = f"{type(exc).__name__}: {exc}"
         if isinstance(detail, dict):
             ss.conversation_id = detail.get("conversation_id", "")
             ss.interview_seconds = verify._duration(detail)
