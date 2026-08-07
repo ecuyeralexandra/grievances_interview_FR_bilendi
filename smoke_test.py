@@ -178,7 +178,9 @@ def run():
         {"metadata": {"call_duration_secs": 600}}) == 600)
     check("missing duration reads as zero", verify._duration({}) == 0)
     check("no api key returns an error, not a pass",
-          verify.find_interview("", "agent", pid, 0)[0] == "error")
+          verify.find_interview("", "agent", pid)[0] == "error")
+    check("most recent match wins", verify._started(
+        {"metadata": {"start_time_unix_secs": 1785870853}}) == 1785870853)
 
     print("\nAll smoke checks passed.")
 

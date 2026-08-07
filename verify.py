@@ -6,8 +6,10 @@ Streamlit state directly. Instead we ask ElevenLabs from the server side, where
 the API key stays in secrets and never reaches the browser.
 
 Matching is on PROLIFIC_PID, which live_voice.py sends both as the widget's
-user-id attribute and as a dynamic variable. The list endpoint is filtered by
-agent and by call start time so we only look at conversations from this session.
+user-id attribute and as a dynamic variable. The listing is filtered by agent id
+only: an earlier version also passed call_start_after_unix, which appears to be
+rejected by the API and made every check fail before it looked at anything. Recency
+is handled here instead, by taking the most recently started match.
 
 WHAT COUNTS AS FINISHED
 When a workflow End node terminates a call, it invokes the end_call system tool
@@ -73,6 +75,15 @@ def _duration(conv):
     return 0
 
 
+def _started(conv):
+    """Unix start time, for picking the most recent match."""
+    meta = conv.get("metadata") or {}
+    for key in ("start_time_unix_secs", "accepted_time_unix_secs"):
+        if isinstance(meta.get(key), (int, float)):
+            return meta[key]
+    return 0
+
+
 def matches_pid(conv, pid):
     """True if this conversation belongs to the given participant.
 
@@ -129,23 +140,19 @@ def reached_end(conv):
     return False, f"no workflow-route end_call; termination_reason={reason!r}"
 
 
-def find_interview(api_key, agent_id, pid, since_unix, debug=False):
+def find_interview(api_key, agent_id, pid, debug=False):
     """Look for this participant's completed interview.
 
     Returns (result, detail) where result is one of:
-      "complete"    reached the End node, or (fallback) ran long enough
-      "unfinished"  a matching conversation that did not reach the End node
+      "complete"    the workflow reached its End node
+      "unfinished"  a matching conversation that did not
       "not_found"   nothing matching yet
       "error"       could not reach the API; detail carries the reason
     detail is the conversation dict, or an error string.
     """
     if not (api_key and agent_id and pid):
         return "error", "missing api key, agent id or participant id"
-    query = urllib.parse.urlencode({
-        "agent_id": agent_id,
-        "call_start_after_unix": int(since_unix),
-        "page_size": 30,
-    })
+    query = urllib.parse.urlencode({"agent_id": agent_id})
     try:
         listing = _get(f"/conversations?{query}", api_key)
     except (urllib.error.URLError, RuntimeError, ValueError,
@@ -174,7 +181,9 @@ def find_interview(api_key, agent_id, pid, since_unix, debug=False):
     if not matched:
         return "not_found", None
 
-    best = max(matched, key=_duration)
+    # Most recently started match, so a retry after an abandoned attempt is
+    # judged on the latest conversation rather than the longest.
+    best = max(matched, key=_started)
 
     # Re-fetch the winner in full, so reached_end sees everything available.
     cid = best.get("conversation_id")
