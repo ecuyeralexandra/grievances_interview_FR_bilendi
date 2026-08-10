@@ -1,60 +1,33 @@
-"""Configuration — worker wave only, voice-only.
+"""Configuration for the grievances study, voice-only.
 
-ONE interview: the Resolution Foundation / LSE "Cross-section of workers"
-instrument, delivered voice-only by an ElevenLabs agent with Claude behind it.
+ONE interview: the LSE grievances instrument, asking what people think has gone
+wrong in the country, who they hold responsible and what they think would change
+it. Delivered voice-only by an ElevenLabs agent with Claude behind it.
 
-Removed for the Prolific pilot (all recoverable from git history):
-  - the firms and corporate waves, and the wave-selection menu
-  - the text arm (interview.py) and the record-transcribe-play voice arm
-    (voice.py), so nothing here calls Anthropic or OpenAI directly any more
-  - the personalised snapshot (snapshot.py) and the Companies House capture
+Derived from the Resolution Foundation / LSE "Cross-section of workers" platform.
+See tag base-resolution for the fork point, and git history for the AI-at-work
+instrument, the pre-interview question page and the firms and corporate waves.
+
+Differences from the parent project that matter here:
+  - No pre-interview questions. The interview opens cold, so WAVE["mcq"] is empty
+    and CAPTURED_VARS renders as "(none captured)".
+  - Region moved into the post-interview demographics, where it now also decides
+    which ballot the vote-recall question shows.
+  - Vote recall added. That is political-opinion data, so it is optional.
 
 IMPORTANT: the instrument that ACTUALLY RUNS is the copy pasted into the
-ElevenLabs dashboard. prompt_worker_live_v0.1.md is this repo's record of it and
-is NOT read at runtime, so the two can drift. The interviewer model, temperature
-and first message live in the dashboard too and are likewise not version
-controlled here. Both are open issue 5.
+ElevenLabs dashboard. prompt_grievances_live_v0.1.md is this repo's record of it
+and is NOT read at runtime, so the two can drift. The interviewer model,
+temperature and first message live in the dashboard too and are likewise not
+version controlled here.
 """
 
 import re
 
-# --- Shared option lists ---------------------------------------------------
-SECTORS = ["Agriculture", "Manufacturing", "Construction", "Retail / wholesale",
-           "Hospitality", "Transport / logistics", "Information / communication / tech",
-           "Finance / insurance", "Professional / business services", "Health / care",
-           "Education", "Other services"]
-REGIONS = ["North East", "North West", "Yorkshire & the Humber", "East Midlands",
-           "West Midlands", "East of England", "London", "South East", "South West",
-           "Scotland", "Wales", "Northern Ireland"]
-AI_USE_WORKER = ["Yes, regularly", "Yes, occasionally", "Tried it, don't really now",
-                 "No", "Not sure"]
-AI_TOOLS = ["ChatGPT", "Copilot", "Gemini", "Claude", "AI features in work software",
-            "Other", "None"]
-TENURE = ["Under 1 year", "1–2 years", "3–5 years", "6–10 years", "10+ years"]
-
-# --- Pre-interview questions ----------------------------------------------
-# Asked BEFORE the interview because the instrument depends on them: they are
-# injected into the agent as {{CAPTURED_VARS}} and the prompt instructs it never
-# to re-ask them.
-# MCQ field tuple: (key, label, options, kind)  kind in {"radio","multiselect","text"}
-WORKER_MCQ = [
-    ("job_title", "Your job title", None, "text"),
-    ("sector", "Your employer's sector", SECTORS, "radio"),
-    ("employer_size", "Employer size (number of staff)",
-     ["1–9", "10–49", "50–249", "250–999", "1,000+"], "radio"),
-    ("region", "UK region / nation", REGIONS, "radio"),
-    ("tenure", "How long you've been in your current role", TENURE, "radio"),
-    ("employment_status", "Employment status",
-     ["Employee, full-time", "Employee, part-time", "Self-employed",
-      "Agency / fixed-term / zero-hours"], "radio"),
-    ("ai_use", "Do you use AI tools in your work?", AI_USE_WORKER, "radio"),
-    ("ai_tools", "Which AI tools (tick all that apply)", AI_TOOLS, "multiselect"),
-]
-
 # --- Demographics (asked AFTER the interview) ------------------------------
-# UK-facing wording. Occupational situation is deliberately NOT here: WORKER_MCQ
-# above already captures job_title and employment_status, and the Prolific
-# screener restricts the sample to people in work.
+# UK-facing wording. Everything is asked after the interview: there is no
+# pre-interview page, so nothing here is available to the agent and nothing
+# here can prime what the respondent says.
 # Prolific's demographic export also supplies age, sex, country of birth and
 # country of residence by PROLIFIC_PID; the overlap below is kept only because
 # the Conversations-at-Scale battery asks these directly.
@@ -62,6 +35,68 @@ WORKER_MCQ = [
 DEMOG_YEARS = [str(y) for y in range(2008, 1929, -1)]
 
 DEMOG_GENDER = ["Woman", "Man", "Other"]
+
+# Asked before the vote question, because it decides which ballot to show.
+DEMOG_REGIONS = ["North East", "North West", "Yorkshire & the Humber",
+                 "East Midlands", "West Midlands", "East of England", "London",
+                 "South East", "South West", "Scotland", "Wales",
+                 "Northern Ireland"]
+
+# --- Vote recall, 2024 general election -----------------------------------
+# Reference election: the UK general election of 4 July 2024. The next is not
+# due until 2029, so this stays the last one for the life of the study.
+#
+# Parties, not candidates: candidates are constituency-specific, and there were
+# 650 ballots. Asking for a party is the standard BES / BSA vote-recall form.
+#
+# Order is descending 2024 GB vote share, held fixed rather than randomised so
+# the pilot's responses stay comparable. Fixed order does carry a primacy effect
+# towards Labour; randomising per respondent is the alternative if that matters
+# more than comparability.
+#
+# Northern Ireland runs a separate party system and neither Labour nor the
+# Conservatives stand there, so NI respondents get their own ballot. Showing the
+# GB list to an NI respondent would force an inaccurate answer.
+#
+# SPECIAL CATEGORY DATA: vote choice is a political opinion under UK GDPR
+# Article 9. Hence the explicit opt-out below, and the question must stay
+# optional in app.py. Do not add it to the required list.
+DEMOG_VOTE_GB = [
+    "Labour",
+    "Conservative",
+    "Reform UK",
+    "Liberal Democrat",
+    "Green Party",
+    "Scottish National Party (SNP)",
+    "Plaid Cymru",
+    "Another party",
+    "An independent candidate",
+    "I did not vote",
+    "I was not eligible to vote",
+    "I cannot remember",
+    "Prefer not to say",
+]
+
+DEMOG_VOTE_NI = [
+    "Sinn Féin",
+    "Democratic Unionist Party (DUP)",
+    "Social Democratic and Labour Party (SDLP)",
+    "Alliance Party",
+    "Ulster Unionist Party (UUP)",
+    "Traditional Unionist Voice (TUV)",
+    "Another party",
+    "An independent candidate",
+    "I did not vote",
+    "I was not eligible to vote",
+    "I cannot remember",
+    "Prefer not to say",
+]
+
+# Answers that record something other than a party choice. Kept as a set so
+# analysis can separate abstention and refusal from a vote without string
+# matching on display labels.
+DEMOG_VOTE_NON_ANSWERS = {"I did not vote", "I was not eligible to vote",
+                          "I cannot remember", "Prefer not to say"}
 
 DEMOG_EDUCATION = [
     "No formal qualifications",
@@ -181,23 +216,29 @@ POSTCODE_OUTWARD = re.compile(r"^[A-Z]{1,2}[0-9][A-Z0-9]?$")
 # --- The wave -------------------------------------------------------------
 # Kept as a dict rather than flat constants so live_voice.py needs no changes.
 WAVE = {
-    "label": "Cross-section of workers",
+    "label": "Grievances and politics",
     # Consumed by live_voice._dynamic_variables as {{PARTNER}} / {{INSTRUMENT}}.
     # No partner is named to respondents.
     "partner": None,
     "partner_short": "the research team",
-    "prompt_version": "worker_live v0.1",
-    "mcq": WORKER_MCQ,
-    "page_title": "AI & your work — a short conversation",
-    "banner": ("A research interview for the Resolution Foundation and LSE study "
-               "on AI at work. Please avoid naming yourself, colleagues, clients "
-               "or customers, or sharing anything confidential."),
+    "prompt_version": "grievances_live v0.1",
+    # Deliberately empty: this study has no pre-interview questions, so the
+    # agent receives "(none captured)" for CAPTURED_VARS. Kept as a key so
+    # live_voice and render_captured_vars need no special-casing.
+    "mcq": [],
+    "page_title": "Politics and the country",
+    "banner": ("A research interview for an LSE study on how people see politics "
+               "and what they think has gone wrong in this country. There are no "
+               "right or wrong answers. Please avoid naming other people."),
 }
 
 
 def render_captured_vars(wave: dict, mcq: dict) -> str:
+    """Renders as "- (none captured)" for this study, which has no pre-interview
+    page. The variable is still sent: ElevenLabs fails a conversation outright if
+    the dashboard prompt references a variable that was not supplied."""
     lines = []
-    for key, label, _opts, _kind in wave["mcq"]:
+    for key, label, _opts, _kind in (wave.get("mcq") or []):
         val = mcq.get(key)
         if isinstance(val, list):
             val = ", ".join(val) if val else "none"

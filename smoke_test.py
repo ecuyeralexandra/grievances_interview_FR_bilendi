@@ -9,10 +9,9 @@ import json
 import config
 import live_voice
 
-MCQ = {"job_title": "Data analyst", "sector": "Finance / insurance",
-       "employer_size": "250–999", "region": "London", "tenure": "3–5 years",
-       "employment_status": "Employee, full-time", "ai_use": "Yes, regularly",
-       "ai_tools": ["ChatGPT", "Copilot"]}
+# This study has no pre-interview page, so the agent is always sent an empty
+# capture set. The fixture is empty deliberately, not as a placeholder.
+NO_MCQ = {}
 
 
 def check(name, cond):
@@ -27,7 +26,10 @@ def run():
     for gone in ("FIRM_MCQ", "CORP_MCQ", "AI_USE_FIRM", "AI_WHERE",
                  "DEFAULT_WAVE", "DEFAULT_PASSCODES", "get_wave_param",
                  "prompt_path", "is_non_adopter", "TEXT_MODEL", "EXTRACT_MODEL",
-                 "TTS_MODEL", "VOICE_DELIVERY_SUFFIX", "CODE_COMPLETE"):
+                 "TTS_MODEL", "VOICE_DELIVERY_SUFFIX", "CODE_COMPLETE",
+                 # the AI-at-work pre-interview battery, removed with the step
+                 "WORKER_MCQ", "SECTORS", "TENURE", "AI_USE_WORKER", "AI_TOOLS",
+                 "REGIONS"):
         check(f"config.{gone} removed", not hasattr(config, gone))
     for mod in ("interview", "voice", "snapshot"):
         try:
@@ -43,14 +45,16 @@ def run():
           not any(w in config.WAVE["banner"].lower()
                   for w in ("prototype", "role-play", "illustrative")))
 
-    # --- pre-interview questions -----------------------------------------
-    keys = {k for k, _l, _o, _t in config.WORKER_MCQ}
-    check("MCQ captures job title and status",
-          {"job_title", "employment_status"} <= keys)
-    cv = config.render_captured_vars(config.WAVE, MCQ)
-    check("captured vars render job title", "Data analyst" in cv)
-    check("captured vars render multiselect", "ChatGPT, Copilot" in cv)
-    check("captured vars skip nothing silently", cv.count("\n") == len(MCQ) - 1)
+    # --- no pre-interview page -------------------------------------------
+    # The interview opens cold. Anything captured before the respondent speaks
+    # could prime what they say, which for a grievance instrument would be a
+    # validity problem, so the battery was removed rather than shortened.
+    check("no pre-interview questions", config.WAVE["mcq"] == [])
+    cv = config.render_captured_vars(config.WAVE, NO_MCQ)
+    check("captured vars render as none", cv == "- (none captured)")
+    check("captured vars survive a stray answer dict",
+          config.render_captured_vars(config.WAVE, {"job_title": "x"})
+          == "- (none captured)")
 
     # --- demographics ------------------------------------------------------
     demog = (config.DEMOG_GENDER + config.DEMOG_EDUCATION + config.DEMOG_MARITAL
@@ -60,9 +64,49 @@ def run():
     check("demographics options all non-empty", all(o.strip() for o in demog))
     check("year of birth range plausible",
           config.DEMOG_YEARS[0] == "2008" and config.DEMOG_YEARS[-1] == "1930")
-    # occupational situation is captured pre-interview; a DEMOG_ equivalent
-    # would duplicate job_title / employment_status
-    check("occupation not duplicated", not hasattr(config, "DEMOG_OCCUPATION"))
+
+    # --- region: drives the ballot, so it has to be exact -----------------
+    check("twelve UK regions and nations", len(config.DEMOG_REGIONS) == 12)
+    check("Northern Ireland present, it selects the NI ballot",
+          "Northern Ireland" in config.DEMOG_REGIONS)
+    check("no duplicate regions",
+          len(config.DEMOG_REGIONS) == len(set(config.DEMOG_REGIONS)))
+
+    # --- vote recall, 2024 general election -------------------------------
+    gb, nirl = config.DEMOG_VOTE_GB, config.DEMOG_VOTE_NI
+    check("GB ballot has the seven parties that stood across GB",
+          {"Labour", "Conservative", "Reform UK", "Liberal Democrat",
+           "Green Party", "Scottish National Party (SNP)",
+           "Plaid Cymru"} <= set(gb))
+    check("NI ballot carries the NI party system",
+          {"Sinn Féin", "Democratic Unionist Party (DUP)",
+           "Social Democratic and Labour Party (SDLP)", "Alliance Party",
+           "Ulster Unionist Party (UUP)",
+           "Traditional Unionist Voice (TUV)"} <= set(nirl))
+    # Neither stood in NI in 2024, so offering them would force a false answer.
+    check("NI ballot excludes Labour and the Conservatives",
+          not {"Labour", "Conservative"} & set(nirl))
+    # Article 9 data: the opt-out is the reason this question can be asked.
+    for ballot, name in ((gb, "GB"), (nirl, "NI")):
+        check(f"{name} ballot offers an explicit opt-out",
+              "Prefer not to say" in ballot)
+        check(f"{name} ballot separates abstention from refusal",
+              {"I did not vote", "I was not eligible to vote",
+               "I cannot remember"} <= set(ballot))
+        check(f"{name} ballot has a catch-all", "Another party" in ballot)
+        check(f"{name} ballot has no duplicates",
+              len(ballot) == len(set(ballot)))
+        check(f"{name} ballot options all non-empty",
+              all(o.strip() for o in ballot))
+        # a non-answer sitting above the parties would invite satisficing
+        check(f"{name} ballot puts non-answers last",
+              all(o in config.DEMOG_VOTE_NON_ANSWERS
+                  for o in ballot[-len(config.DEMOG_VOTE_NON_ANSWERS):]))
+    check("non-answers are a subset of both ballots",
+          config.DEMOG_VOTE_NON_ANSWERS <= set(gb)
+          and config.DEMOG_VOTE_NON_ANSWERS <= set(nirl))
+    # occupational battery is gone with the pre-interview page
+    check("occupation not asked", not hasattr(config, "DEMOG_OCCUPATION"))
 
     # --- countries ---------------------------------------------------------
     check("country list is long enough to be real", len(config.COUNTRIES) > 190)
@@ -107,14 +151,18 @@ def run():
               not config.POSTCODE_OUTWARD.match(bad))
 
     # --- live-voice dynamic variables ------------------------------------
-    dv = live_voice._dynamic_variables(config.WAVE, MCQ, "TESTPID123")
+    dv = live_voice._dynamic_variables(config.WAVE, NO_MCQ, "TESTPID123")
+    # Still sent even though it is empty: ElevenLabs fails a conversation
+    # outright if the dashboard prompt references a variable that was not
+    # supplied, and this repo cannot see the dashboard copy.
     check("dyn vars carry the prompt placeholder", "CAPTURED_VARS" in dv)
     check("partner de-identified", dv["PARTNER"] == "the research team")
-    check("captured vars carried", "Data analyst" in dv["CAPTURED_VARS"])
+    check("captured vars sent empty, not omitted",
+          dv["CAPTURED_VARS"] == "- (none captured)")
     # the join key: without it, transcripts cannot be matched to submissions
     check("prolific pid carried", dv["PROLIFIC_PID"] == "TESTPID123")
     check("pid defaults to empty, never None",
-          live_voice._dynamic_variables(config.WAVE, MCQ)["PROLIFIC_PID"] == "")
+          live_voice._dynamic_variables(config.WAVE, NO_MCQ)["PROLIFIC_PID"] == "")
     check("dead module vars gone",
           not {"MODULE_LETTER", "MODULE", "TRACK"} & set(dv))
     json.dumps(dv)  # must survive the HTML attribute

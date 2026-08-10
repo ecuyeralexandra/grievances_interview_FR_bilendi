@@ -1,11 +1,12 @@
-"""Worker-wave interview app — voice only.
+"""Grievances interview app, voice only.
 
-Single path: passcode gate -> consent -> pre-interview questions -> live voice
-interview (ElevenLabs agent, Claude behind it) -> demographics -> thank you.
+Single path: passcode gate -> consent -> live voice interview (ElevenLabs agent,
+Claude behind it) -> demographics -> thank you.
 
-The firms and corporate waves, the wave menu, the text arm, the
-record-transcribe-play voice arm and the personalised snapshot were removed for
-the Prolific pilot; see git history to recover any of them.
+No pre-interview question page. The parent project asked eight questions up front
+and injected them into the agent as CAPTURED_VARS; this study opens the interview
+cold, so nothing is captured before the respondent speaks and nothing can prime
+what they say. See git history at tag base-resolution for the removed step.
 
 Run locally:  streamlit run app.py
 """
@@ -23,27 +24,39 @@ import verify
 from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
                      elevenlabs_api_key, passcode)
 
-APP_VERSION = "v0.3-pilot"
+APP_VERSION = "v0.1-grievances"
 
 
 # --- consent --------------------------------------------------------------
-# UNRESOLVED: the third-party AI provider is not named, and the audio-retention
-# claim below has not been checked against the ElevenLabs workspace retention
-# setting. The agent also restates all of this aloud, so the two must be fixed
-# together. Do not field until both are settled (open issue 3).
+# TWO ITEMS STILL NEED SIGN-OFF BEFORE FIELDING:
+#   1. The retention date below is inherited from the parent study and has NOT
+#      been checked against the ElevenLabs workspace retention setting. Fix the
+#      setting or fix this sentence, not one without the other.
+#   2. This study records political opinions and vote choice, which are special
+#      category data under UK GDPR Article 9 and need an Article 9 condition,
+#      normally explicit consent plus a research purpose. The wording below is
+#      drafted for that, but it needs Xavier's and LSE ethics' approval before a
+#      real participant sees it. The parent study's approval does not cover it.
+# The agent also states the recording and confidentiality points aloud in its
+# first message, so the two must be kept in step.
 CONSENT = """
-Thanks for taking part. This is a short spoken conversation with an AI interviewer,
-to help us understand how AI is, or isn't, showing up in your work. There are no
-right answers — we're interested in your actual experience. Before you start:
+Thanks for taking part. This is a short spoken conversation with an AI interviewer
+about how you see politics in this country: what you think has gone wrong, who you
+hold responsible, and what you think would make it better. There are no right or
+wrong answers, and we are not testing your knowledge. Before you start:
 
+- **This asks about your political views**, including which party you voted for.
+  You do not have to answer any question, you can say as little as you like, and
+  you can stop the conversation at any point without giving a reason.
+- The conversation is run using AI services from ElevenLabs, which handles the
+  speech, and Anthropic, whose Claude model conducts the interview. They process
+  the conversation only in order to run it.
 - We'll delete the audio recording as soon as we've checked it against the
-  transcript — at the latest by April 2027. After that, only the **anonymised**
+  transcript, at the latest by April 2027. After that, only the **anonymised**
   transcript is kept, seen by the research team alone.
-- Your responses are confidential to the research team, not shared with your
-  employer, and this conversation is powered by third-party AI technology — used
-  only to run the interview itself. We may quote in the published report, but
-  nothing will identify you or your employer.
-- No pressure to answer anything; you can stop any time.
+- Your responses are confidential to the research team. Nothing is shared with
+  your employer, with any political party or with any part of government. We may
+  quote in the published research, but nothing will identify you.
 """
 
 
@@ -66,6 +79,9 @@ def _init():
         ss.verify_detail = ""
         ss.verify_attempts = 0
         ss.authed = False
+        # Always empty in this study: there is no pre-interview page. Kept so
+        # live_voice.render_widget and config.render_captured_vars need no
+        # special-casing, and CAPTURED_VARS renders as "(none captured)".
         ss.mcq = {}
         ss.demographics = {}
 
@@ -95,7 +111,6 @@ def _save(event):
             "interview_seconds": ss.get("interview_seconds"),
             "instrument": config.WAVE["prompt_version"],
             "app_version": APP_VERSION,
-            "mcq": ss.get("mcq", {}),
             "demographics": ss.get("demographics", {}),
         }, ts)
     except Exception as exc:
@@ -114,7 +129,7 @@ def step_gate():
         # Arrived from Prolific with ?pc=... in the URL: skip the gate.
         ss.authed = True
         goto("landing"); st.rerun()
-    st.title("💬 " + config.WAVE["page_title"].split(" — ")[0])
+    st.title("💬 " + config.WAVE["page_title"])
     st.write("Please enter the passcode from the study page.")
     with st.form("passcode_form"):
         entered = st.text_input("Passcode", type="password")
@@ -133,30 +148,11 @@ def step_landing():
     st.markdown(CONSENT)
     st.caption("By clicking Start, you confirm you're happy to take part on this basis.")
     if st.button("Start", type="primary"):
-        goto("mcq"); st.rerun()
-
-
-def step_mcq():
-    st.title("A few quick questions before we start")
-    st.caption("These take a few taps and mean the conversation can go straight to the "
-               "interesting part.")
-    answers = {}
-    with st.form("mcq_form"):
-        for key, label, options, kind in config.WAVE["mcq"]:
-            if kind == "radio":
-                answers[key] = st.radio(label, options, index=None)
-            elif kind == "multiselect":
-                answers[key] = st.multiselect(label, options)
-            else:  # text
-                answers[key] = st.text_input(label)
-        submitted = st.form_submit_button("Continue", type="primary")
-    if submitted:
-        missing = [lbl for (k, lbl, o, kind) in config.WAVE["mcq"]
-                   if kind in ("radio", "text") and not answers.get(k)]
-        if missing:
-            st.error("Please answer: " + ", ".join(missing)); return
-        st.session_state.mcq = answers
-        _save("mcq_submitted")
+        # Write a record here, not just at the end. In the parent project the
+        # pre-interview page produced the first save; without it, a participant
+        # who consents and then drops out mid-interview would leave no trace at
+        # all, and their Prolific IDs would be unrecoverable.
+        _save("consented")
         goto("live"); st.rerun()
 
 
@@ -278,11 +274,17 @@ def step_demographics():
                      key="d_in_uk")
     d["in_uk"] = in_uk
     d["postcode_outward"] = ""
+    d["region"] = ""
     d["country_of_residence"] = "United Kingdom" if in_uk == "Yes" else ""
     if in_uk == "Yes":
         d["postcode_outward"] = st.text_input(
             "The first part of your postcode only, for example SW1A or M1",
             max_chars=4, key="d_pc").strip().upper()
+        # Asked here rather than pre-interview, and it decides which ballot the
+        # vote question shows further down.
+        d["region"] = st.radio("Which part of the UK do you live in?",
+                               config.DEMOG_REGIONS, index=None,
+                               key="d_region")
     elif in_uk == "No":
         d["country_of_residence"] = st.selectbox(
             "Country of residence", config.COUNTRIES, index=None,
@@ -312,6 +314,25 @@ def step_demographics():
     st.caption("Everyone in your household added together. Leave blank if "
                "you'd rather not answer.")
 
+    # Vote recall, last so that a refusal here does not colour the rest of the
+    # page. Political opinion, therefore Article 9 special category data: it is
+    # deliberately absent from the required list below, and the ballot carries
+    # an explicit opt-out. Northern Ireland gets its own list because neither
+    # Labour nor the Conservatives stood there in 2024. Respondents outside the
+    # UK see the GB list, since region is not asked of them.
+    ni = d.get("region") == "Northern Ireland"
+    ballot = config.DEMOG_VOTE_NI if ni else config.DEMOG_VOTE_GB
+    d["vote_2024_ballot"] = "NI" if ni else "GB"
+    # The key carries the ballot name on purpose. Switching region swaps the
+    # options under this widget, and Streamlit raises if a keyed radio's stored
+    # value is absent from its new options list. A per-ballot key makes that a
+    # fresh widget instead of a crash, at the cost of clearing an answer given
+    # before the region was changed, which is the right way round.
+    d["vote_2024"] = st.radio(
+        "At the general election on 4 July 2024, which party did you vote for?",
+        ballot, index=None, key=f"d_vote_{d['vote_2024_ballot']}")
+    st.caption("You can leave this blank, or choose Prefer not to say.")
+
     if st.button("Submit", type="primary"):
         missing = [lbl for lbl, val in [
             ("year of birth", d["year_of_birth"]),
@@ -324,6 +345,8 @@ def step_demographics():
         ] if not val]
         if in_uk == "Yes" and not config.POSTCODE_OUTWARD.match(d["postcode_outward"]):
             missing.append("the first part of your postcode")
+        if in_uk == "Yes" and not d["region"]:
+            missing.append("which part of the UK you live in")
         if in_uk == "No" and not d["country_of_residence"]:
             missing.append("country of residence")
         if missing:
@@ -372,13 +395,13 @@ def sidebar():
 
 # --- router ---------------------------------------------------------------
 STEPS = {
-    "gate": step_gate, "landing": step_landing, "mcq": step_mcq, "live": step_live,
+    "gate": step_gate, "landing": step_landing, "live": step_live,
     "demographics": step_demographics, "done": step_done,
 }
 
 
 def main():
-    st.set_page_config(page_title="AI & your work", page_icon="💬")
+    st.set_page_config(page_title="Politics and the country", page_icon="💬")
     _init()
     # Internal panel: dev only, never shown to participants. Add ?debug=1.
     if st.session_state.authed and st.query_params.get("debug") == "1":

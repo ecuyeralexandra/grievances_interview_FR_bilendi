@@ -3,16 +3,23 @@
 Embeds the ElevenLabs Convai widget, which runs the whole real-time pipeline
 (continuous mic, voice-activity detection, streaming STT, streaming LLM,
 streaming TTS with barge-in) on ElevenLabs' infrastructure, with Claude as the
-selected LLM behind the agent. This is now the only interview modality: the text
-arm and the record-transcribe-play arm were removed for the pilot.
+selected LLM behind the agent. It is the only interview modality.
 
-The respondent's pre-interview context is carried into the agent as dynamic
-variables set at conversation start. Keys are UPPERCASE to match the placeholders
-in the prompt file verbatim, so the dashboard prompt can be a near-verbatim paste
-of `prompt_worker_live_v0.2.md`. That prompt references `{{CAPTURED_VARS}}` only;
-PARTNER and INSTRUMENT are still sent because ElevenLabs fails a conversation
-outright if a variable the agent references is not supplied, and the dashboard
-copy is not something this repo can see.
+Unlike the parent project, this study captures nothing before the interview, so
+CAPTURED_VARS always renders as "(none captured)". All four variables are still
+sent: ElevenLabs fails a conversation outright if the agent's prompt references a
+variable that was not supplied, and this repo cannot see the dashboard copy of
+the prompt. Sending a variable the prompt never references is harmless; the
+reverse is not. Keys are UPPERCASE to match the placeholders in
+`prompt_grievances_live_v0.1.md` verbatim, so the dashboard prompt can be a
+near-verbatim paste.
+
+NOTE: this study runs a minimal workflow, Start -> Interview -> End, with one
+blank subagent node that inherits the base agent's prompt. The End node exists
+specifically so verify.reached_end keeps working: it accepts only the "workflow
+route" reason an End node supplies, and treats an agent-initiated end_call as a
+failure, since that is the harm-disclosure path. The dashboard prompt must
+therefore tell the agent never to call end_call on a normal close.
 
 Requires an agent created in the ElevenLabs dashboard, public with authentication
 disabled, and its id in the secret ELEVENLABS_AGENT_ID_WORKER.
@@ -36,7 +43,8 @@ WIDGET_SRC = "https://unpkg.com/@elevenlabs/convai-widget-embed"
 def _dynamic_variables(wave, mcq, prolific_pid=""):
     """Context injected into the agent at conversation start. Partner stays
     generic (de-identified), matching config: no partner is named to
-    respondents."""
+    respondents. mcq is always empty in this study, so CAPTURED_VARS is sent as
+    "(none captured)" rather than omitted."""
     partner = wave.get("partner") or wave.get("partner_short") or "the research team"
     return {
         "PARTNER": partner,
