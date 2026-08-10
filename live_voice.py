@@ -22,7 +22,7 @@ failure, since that is the harm-disclosure path. The dashboard prompt must
 therefore tell the agent never to call end_call on a normal close.
 
 Requires an agent created in the ElevenLabs dashboard, public with authentication
-disabled, and its id in the secret ELEVENLABS_AGENT_ID_WORKER.
+disabled, and its id in the secret ELEVENLABS_AGENT_ID.
 
 PROLIFIC_PID is the load-bearing addition: without it the ElevenLabs conversation
 record has no participant identifier, and transcripts cannot be matched to

@@ -244,7 +244,7 @@ def step_live():
                  "at our end, not anything you did. Please return the study on "
                  "Prolific rather than leaving it open, and do message us there "
                  "if you'd like.")
-        print("FATAL: ELEVENLABS_AGENT_ID_WORKER is not set", flush=True)
+        print("FATAL: ELEVENLABS_AGENT_ID is not set", flush=True)
         return
 
     st.caption(config.WAVE["banner"])

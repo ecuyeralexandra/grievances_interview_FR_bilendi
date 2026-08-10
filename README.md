@@ -52,15 +52,16 @@ dashboard, so the two can drift.
 
 ## Secrets
 
-Secret names keep the parent project's `_WORKER` suffix so nothing in
-`clients.py` had to change. They are separate deployments, so the values must be
-different: pointing this app at the parent's agent id would put grievances calls
-in the AI-at-work conversation log.
+The parent project's `_WORKER` suffix has been dropped: this repo serves one
+study, so the qualifier said nothing. The names now match the parent's on two
+keys, so nothing stops the wrong value being pasted in. Check the agent id
+against the dashboard before fielding: pointing this app at the parent's agent
+would file grievances calls in the AI-at-work conversation log.
 
 | Secret | Purpose |
 |---|---|
-| `PASSCODE_WORKER` | Gates the link. If unset the gate is skipped (dev only). |
-| `ELEVENLABS_AGENT_ID_WORKER` | Required. Must be a **new** agent, not the parent study's. |
+| `PASSCODE` | Gates the link. If unset the gate is skipped (dev only). |
+| `ELEVENLABS_AGENT_ID` | Required. Must be the **grievances** agent, not the parent study's. |
 | `PROLIFIC_COMPLETION_URL` | Study-specific redirect that registers the submission. |
 | `ELEVENLABS_API_KEY` | Required in the field: without it the app cannot confirm an interview happened. |
 | `ELEVENLABS_DEBUG` | `"1"` logs the full conversation JSON on each check. Leave off in the field: the logs would contain what participants said. |
@@ -79,12 +80,12 @@ Add `?debug=1` to show build and session info in the sidebar. Add
 ## Prolific study URL
 
 ```
-https://<app>.streamlit.app/?pc=<PASSCODE_WORKER>&PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}
+https://grievancesinterviewplatform.streamlit.app/?pc=<PASSCODE>&PROLIFIC_PID={{%PROLIFIC_PID%}}&STUDY_ID={{%STUDY_ID%}}&SESSION_ID={{%SESSION_ID%}}
 ```
 
-`pc` matching `PASSCODE_WORKER` skips the gate so participants type nothing. It is
-not a secret: it appears on the Prolific study page and in browser history. Its
-only job is to stop the link being casually shared. All three Prolific IDs are
+`pc` matching `PASSCODE` skips the gate so participants type nothing. It is not a
+secret: it appears on the Prolific study page and in browser history. Its only
+job is to stop the link being casually shared. All three Prolific IDs are
 recorded in the session row; `PROLIFIC_PID` is the join key.
 
 ## Not ready for fielding

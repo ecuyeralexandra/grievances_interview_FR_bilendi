@@ -1,9 +1,9 @@
 """Secret resolution: Streamlit secrets first, then environment variables.
 
 Three secrets are read, and nothing else:
-  PASSCODE_WORKER             gates the link
-  ELEVENLABS_AGENT_ID_WORKER  the agent that runs the interview (required)
-  PROLIFIC_COMPLETION_URL     the redirect that registers the submission
+  PASSCODE                 gates the link
+  ELEVENLABS_AGENT_ID      the agent that runs the interview (required)
+  PROLIFIC_COMPLETION_URL  the redirect that registers the submission
 
 Two more are optional:
   ELEVENLABS_API_KEY  server-side interview verification. REQUIRED in the field:
@@ -11,13 +11,16 @@ Two more are optional:
   ELEVENLABS_DEBUG    set to "1" to log the full conversation JSON on each
                       verification check, for pinning down field names.
 
-No model API keys: the text and record-transcribe-play arms are gone, so there
-are no direct Anthropic or OpenAI calls left. Claude runs as the LLM *inside*
-the ElevenLabs agent, billed through that account. The widget itself needs no
-key, since it requires a public agent with authentication disabled;
-ELEVENLABS_API_KEY is used only for server-side verification.
+No model API keys: there are no direct Anthropic or OpenAI calls. Claude runs as
+the LLM *inside* the ElevenLabs agent, billed through that account. The widget
+itself needs no key, since it requires a public agent with authentication
+disabled; ELEVENLABS_API_KEY is used only for server-side verification.
 
-Secret names keep their _WORKER suffix so existing deployments need no change.
+The parent project's _WORKER suffix has been dropped: this repo serves one study,
+so the qualifier said nothing. Identical names across the two deployments do mean
+nothing stops the wrong value being pasted in, and pointing this app at the
+parent's agent id would file grievances calls in the AI-at-work conversation log.
+Check the agent id in the secrets panel against the dashboard before fielding.
 """
 import os
 
@@ -38,13 +41,14 @@ def passcode():
     default would be both a committed credential and a silent fallback. If this
     is unset the gate is skipped, which is fine locally and NOT fine in the
     field."""
-    return _secret("PASSCODE_WORKER")
+    return _secret("PASSCODE")
 
 
 def elevenlabs_agent_id():
-    """The ElevenLabs agent that runs the worker interview. Required: without it
-    there is no interview, so app.py surfaces an error rather than degrading."""
-    return _secret("ELEVENLABS_AGENT_ID_WORKER")
+    """The ElevenLabs agent that runs the grievances interview. Required: without
+    it there is no interview, so app.py surfaces an error rather than
+    degrading."""
+    return _secret("ELEVENLABS_AGENT_ID")
 
 
 def completion_url():
