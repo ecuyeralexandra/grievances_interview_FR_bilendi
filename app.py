@@ -46,8 +46,9 @@ hold responsible, and what you think would make it better. There are no right or
 wrong answers, and we are not testing your knowledge. Before you start:
 
 - **This asks about your political views**, including which party you voted for.
-  You do not have to answer any question, you can say as little as you like, and
-  you can stop the conversation at any point without giving a reason.
+  You can decline any individual question, and you can stop at any point without
+  giving a reason. Where you do answer, please say what you actually think, in
+  your own words.
 - The conversation is run using AI services from ElevenLabs, which handles the
   speech, and Anthropic, whose Claude model conducts the interview. They process
   the conversation only in order to run it.
@@ -257,9 +258,10 @@ def step_live():
 
 def step_demographics():
     """Post-interview background questions. Plain widgets rather than st.form so
-    conditional follow-ups appear as soon as an option is picked. No 'prefer not
-    to say' options; household income is the one item left unvalidated, so it can
-    be skipped without an explicit opt-out label."""
+    conditional follow-ups appear as soon as an option is picked. Household income
+    and the vote question can both be left blank; the vote ballot also carries an
+    explicit "Prefer not to say", because it is Article 9 data. Nothing else on
+    this page has an opt-out label."""
     ss = st.session_state
     st.title("Last few questions")
     st.caption("Some background questions for the research, then you're done.")
