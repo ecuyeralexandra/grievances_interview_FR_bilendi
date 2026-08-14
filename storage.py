@@ -7,7 +7,7 @@ import json
 import uuid
 from pathlib import Path
 
-TRANSCRIPT_DIR = Path("/home/interviews/transcripts")
+TRANSCRIPT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def save_session(session: dict, timestamp: str) -> str:
