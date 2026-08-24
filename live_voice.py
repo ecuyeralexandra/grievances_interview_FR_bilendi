@@ -57,7 +57,8 @@ def _dynamic_variables(wave, mcq, prolific_pid=""):
 
 
 def render_widget(agent_id, wave, mcq, prolific_pid="", height=220):
-      """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
+    """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
+
     height is the iframe, and the widget is a floating card anchored to its
     bottom-right, so any surplus shows as blank page above it. Was 620, then 420,
     now 220. That last number is measured, not guessed: in-call the card plus the
@@ -69,6 +70,7 @@ def render_widget(agent_id, wave, mcq, prolific_pid="", height=220):
     the thing that would get clipped is the End control. A participant who cannot
     reach End cannot satisfy _finish_gate and cannot be paid. Raise this number
     on any doubt.
+    """
     dyn = html.escape(json.dumps(_dynamic_variables(wave, mcq, prolific_pid)),
                       quote=True)
     agent = html.escape(str(agent_id), quote=True)
