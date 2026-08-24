@@ -56,19 +56,19 @@ def _dynamic_variables(wave, mcq, prolific_pid=""):
     }
 
 
-def render_widget(agent_id, wave, mcq, prolific_pid="", height=620):
-    """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
-
-    dynamic-variables is passed as an HTML-escaped JSON string so free-text MCQ
-    answers containing quotes or ampersands can't break the attribute.
-
-    user-id is set as well as the dynamic variable. It is NOT in ElevenLabs'
-    documented widget attribute list, so it may be ignored; if it is honoured it
-    populates the top-level `user_id` field on the conversation record, which is
-    far easier to filter on than the initiation data. The dynamic variable is the
-    one to rely on.
-
-    No transcript display on the widget itself: decided against, parked."""
+def render_widget(agent_id, wave, mcq, prolific_pid="", height=220):
+      """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
+    height is the iframe, and the widget is a floating card anchored to its
+    bottom-right, so any surplus shows as blank page above it. Was 620, then 420,
+    now 220. That last number is measured, not guessed: in-call the card plus the
+    ElevenAgents attribution comes to roughly 155px, and the in-call state (orb,
+    "Talk to interrupt", End) is taller than the idle state. 220 leaves about
+    65px of headroom.
+    The headroom is the point, so do not trim it. A state neither of us has seen
+    could be taller, a post-call feedback prompt being the obvious candidate, and
+    the thing that would get clipped is the End control. A participant who cannot
+    reach End cannot satisfy _finish_gate and cannot be paid. Raise this number
+    on any doubt.
     dyn = html.escape(json.dumps(_dynamic_variables(wave, mcq, prolific_pid)),
                       quote=True)
     agent = html.escape(str(agent_id), quote=True)
