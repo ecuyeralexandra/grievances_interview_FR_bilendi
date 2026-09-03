@@ -2,12 +2,12 @@
 # More GitHub Actions for Azure: https://github.com/Azure/actions
 # More info on Python, GitHub Actions, and Azure App Service: https://aka.ms/python-webapps-actions
 
-name: Build and deploy Python app to Azure Web App - AI-interviews
+name: Build and deploy Python app to Azure Web App - grievances-AI-interviews
 
 on:
   push:
     branches:
-      - main
+      - Grievances short prompt
   workflow_dispatch:
 
 jobs:
@@ -61,6 +61,6 @@ jobs:
         uses: azure/webapps-deploy@v3
         id: deploy-to-webapp
         with:
-          app-name: 'AI-interviews'
+          app-name: 'grievances-AI-interviews'
           slot-name: 'Production'
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_84CBBA6644D742DDA5B3F1D2B30213BE }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_ACEDBBFD0FAA4F8B9E993108675E5257 }}
