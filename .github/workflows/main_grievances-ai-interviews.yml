@@ -7,7 +7,7 @@ name: Build and deploy Python app to Azure Web App - grievances-AI-interviews
 on:
   push:
     branches:
-      - main
+      - Grievances short prompt
   workflow_dispatch:
 
 jobs:
@@ -63,4 +63,4 @@ jobs:
         with:
           app-name: 'grievances-AI-interviews'
           slot-name: 'Production'
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_57DA63A199C84D5BBF2CFD57C52A1809 }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_ACEDBBFD0FAA4F8B9E993108675E5257 }}
