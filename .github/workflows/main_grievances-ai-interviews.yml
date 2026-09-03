@@ -61,6 +61,6 @@ jobs:
         uses: azure/webapps-deploy@v3
         id: deploy-to-webapp
         with:
-          app-name: 'grievances-AI-interviews'
+          app-name: 'grievances-interview-short-prompt'
           slot-name: 'Production'
           publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_ACEDBBFD0FAA4F8B9E993108675E5257 }}
