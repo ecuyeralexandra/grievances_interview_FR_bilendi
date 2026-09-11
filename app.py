@@ -19,6 +19,7 @@ import streamlit as st
 
 import config
 import live_voice
+import mic_check
 import storage
 import verify
 from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
@@ -236,7 +237,13 @@ def _finish_gate():
 def step_live():
     """Real-time interruptible voice conversation via ElevenLabs, Claude as the
     interviewer. The only interview modality: there is no typing fallback, so a
-    participant whose microphone fails has to return the study on Prolific."""
+    participant whose microphone fails has to return the study on Prolific.
+
+    The microphone check sits above the widget rather than on a page of its own,
+    so it is the last thing seen before Start. It is not a gate: its result stays
+    in the browser (see mic_check), so gating on it would mean gating on
+    self-report. It also stays tappable once the conversation is running, and
+    Python cannot tell that it has started, so only the copy discourages that."""
     ss = st.session_state
     agent_id = elevenlabs_agent_id()
     if not agent_id:
@@ -248,9 +255,19 @@ def step_live():
         return
 
     st.caption(config.WAVE["banner"])
-    st.write("**Tap Start below** to begin. Talk naturally, and you can interrupt "
-             "just like a phone call. Allow microphone access when asked. "
-             "**When the interviewer says you're done, tap Finish** underneath.")
+    st.write("**First, check your microphone.** Tap the button below, allow "
+             "microphone access when your browser asks, then say a few words "
+             "and watch the bar move.")
+    mic_check.render()
+    st.caption("Headphones or earphones work best: they stop the interviewer's "
+               "voice being picked up by your own microphone. If you can't get "
+               "your microphone working, please return the study on Prolific "
+               "rather than starting the interview, as there is no way to take "
+               "part by typing.")
+    st.divider()
+    st.write("**Then tap Start below** to begin. Talk naturally, and you can "
+             "interrupt just like a phone call. **When the interviewer says "
+             "you're done, tap Finish** underneath.")
     live_voice.render_widget(agent_id, config.WAVE, ss.mcq,
                              ss.get("prolific_pid", ""))
     _finish_gate()

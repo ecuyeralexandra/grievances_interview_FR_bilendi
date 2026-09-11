@@ -56,6 +56,22 @@ def run():
           config.render_captured_vars(config.WAVE, {"job_title": "x"})
           == "- (none captured)")
 
+    # --- microphone check -------------------------------------------------
+    import mic_check
+    mk = mic_check._markup()
+    check("mic check thresholds substituted",
+          "__SPEECH_RMS__" not in mk and "__TIMEOUT_MS__" not in mk)
+    check("threshold sits between room noise and speech",
+          0.005 < mic_check._SPEECH_RMS < 0.2)
+    check("check gives up rather than holding the mic open",
+          5000 <= mic_check._TIMEOUT_MS <= 60000)
+    check("mic released on every exit path",
+          "t.stop()" in mk and "pagehide" in mk)
+    # The participant is told nothing is recorded, so nothing may be recorded.
+    check("audio never leaves the browser",
+          not any(s in mk for s in ("fetch(", "XMLHttpRequest", "WebSocket",
+                                    "MediaRecorder", "sendBeacon")))
+
     # --- demographics ------------------------------------------------------
     demog = (config.DEMOG_GENDER + config.DEMOG_EDUCATION + config.DEMOG_MARITAL
              + config.DEMOG_CHILDREN + config.DEMOG_INCOME)
