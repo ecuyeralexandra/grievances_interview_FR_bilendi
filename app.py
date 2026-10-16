@@ -25,7 +25,9 @@ import verify
 from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
                      elevenlabs_api_key, passcode)
 
-APP_VERSION = "v0.1-grievances"
+# Saved in every session record. v0.2 is the first build with US demographics:
+# records stamped v0.1 carry the UK version, even from the September US pilot.
+APP_VERSION = "v0.2-grievances-us"
 
 
 # --- consent --------------------------------------------------------------
@@ -289,28 +291,27 @@ def step_demographics():
     d["gender"] = st.radio("Gender", config.DEMOG_GENDER, index=None,
                            key="d_gender")
 
-    in_uk = st.radio("Do you live in the UK?", ["Yes", "No"], index=None,
-                     key="d_in_uk")
-    d["in_uk"] = in_uk
-    d["postcode_outward"] = ""
-    d["region"] = ""
-    d["country_of_residence"] = "United Kingdom" if in_uk == "Yes" else ""
-    if in_uk == "Yes":
-        d["postcode_outward"] = st.text_input(
-            "The first part of your postcode only, for example SW1A or M1",
-            max_chars=4, key="d_pc").strip().upper()
-        # Asked here rather than pre-interview, and it decides which ballot the
-        # vote question shows further down.
-        d["region"] = st.radio("Which part of the UK do you live in?",
-                               config.DEMOG_REGIONS, index=None,
-                               key="d_region")
-    elif in_uk == "No":
+    in_us = st.radio("Do you live in the US?", ["Yes", "No"], index=None,
+                     key="d_in_us")
+    d["in_us"] = in_us
+    d["zip_code"] = ""
+    d["state"] = ""
+    d["country_of_residence"] = "United States" if in_us == "Yes" else ""
+    if in_us == "Yes":
+        d["zip_code"] = st.text_input(
+            "Your 5-digit ZIP code, for example 10001",
+            max_chars=5, key="d_zip").strip()
+        d["state"] = st.selectbox("Which state do you live in?",
+                                  config.US_STATES, index=None,
+                                  key="d_state") or ""
+    elif in_us == "No":
         d["country_of_residence"] = st.selectbox(
             "Country of residence", config.COUNTRIES, index=None,
             key="d_country_res") or ""
+    d["state_code"] = config.us_state_code(d["state"])
     d["country_of_residence_iso"] = config.country_code(d["country_of_residence"])
 
-    d["education"] = st.radio("Highest qualification you have completed",
+    d["education"] = st.radio("Highest level of education you have completed",
                               config.DEMOG_EDUCATION, index=None, key="d_edu")
 
     d["marital_status"] = st.radio("Marital status", config.DEMOG_MARITAL,
@@ -324,11 +325,11 @@ def step_demographics():
         key="d_country_birth") or ""
     d["country_of_birth_iso"] = config.country_code(d["country_of_birth"])
     # Derived rather than asked, so it stays consistent with the selection above.
-    d["born_uk"] = ("Yes" if d["country_of_birth"] == "United Kingdom"
+    d["born_us"] = ("Yes" if d["country_of_birth"] == "United States"
                     else ("No" if d["country_of_birth"] else None))
 
     d["household_income"] = st.radio(
-        "Total household income last year, before tax",
+        "Total household income last year, before taxes",
         config.DEMOG_INCOME, index=None, key="d_income")
     st.caption("Everyone in your household added together. Leave blank if "
                "you'd rather not answer.")
@@ -336,37 +337,30 @@ def step_demographics():
     # Vote recall, last so that a refusal here does not colour the rest of the
     # page. Political opinion, therefore Article 9 special category data: it is
     # deliberately absent from the required list below, and the ballot carries
-    # an explicit opt-out. Northern Ireland gets its own list because neither
-    # Labour nor the Conservatives stood there in 2024. Respondents outside the
-    # UK see the GB list, since region is not asked of them.
-    ni = d.get("region") == "Northern Ireland"
-    ballot = config.DEMOG_VOTE_NI if ni else config.DEMOG_VOTE_GB
-    d["vote_2024_ballot"] = "NI" if ni else "GB"
-    # The key carries the ballot name on purpose. Switching region swaps the
-    # options under this widget, and Streamlit raises if a keyed radio's stored
-    # value is absent from its new options list. A per-ballot key makes that a
-    # fresh widget instead of a crash, at the cost of clearing an answer given
-    # before the region was changed, which is the right way round.
+    # an explicit opt-out. Candidates appear in a per-respondent random order,
+    # stable across reruns because it is seeded by the session id, and the
+    # order shown is saved alongside the answer.
+    d["vote_2024_order"] = config.vote_order(ss.session_id)
     d["vote_2024"] = st.radio(
-        "At the general election on 4 July 2024, which party did you vote for?",
-        ballot, index=None, key=f"d_vote_{d['vote_2024_ballot']}")
+        "In the presidential election on November 5, 2024, who did you vote "
+        "for?", d["vote_2024_order"], index=None, key="d_vote")
     st.caption("You can leave this blank, or choose Prefer not to say.")
 
     if st.button("Submit", type="primary"):
         missing = [lbl for lbl, val in [
             ("year of birth", d["year_of_birth"]),
             ("gender", d["gender"]),
-            ("whether you live in the UK", in_uk),
-            ("your highest qualification", d["education"]),
+            ("whether you live in the US", in_us),
+            ("your highest level of education", d["education"]),
             ("marital status", d["marital_status"]),
             ("children", d["children"]),
             ("country of birth", d["country_of_birth"]),
         ] if not val]
-        if in_uk == "Yes" and not config.POSTCODE_OUTWARD.match(d["postcode_outward"]):
-            missing.append("the first part of your postcode")
-        if in_uk == "Yes" and not d["region"]:
-            missing.append("which part of the UK you live in")
-        if in_uk == "No" and not d["country_of_residence"]:
+        if in_us == "Yes" and not config.ZIP_CODE.match(d["zip_code"]):
+            missing.append("your 5-digit ZIP code")
+        if in_us == "Yes" and not d["state"]:
+            missing.append("which state you live in")
+        if in_us == "No" and not d["country_of_residence"]:
             missing.append("country of residence")
         if missing:
             st.error("Please answer: " + ", ".join(missing))

@@ -19,7 +19,7 @@ land there.
 | File | Role |
 |---|---|
 | `app.py` | Streamlit state machine (gate -> landing -> live -> demographics -> done) |
-| `config.py` | Wave dict, demographics option lists, vote ballots, postcode rule |
+| `config.py` | Wave dict, demographics option lists, vote ballot and its order, ZIP rule |
 | `clients.py` | Secret resolution (passcode, ElevenLabs agent id, completion URL) |
 | `live_voice.py` | Embeds the ElevenLabs Convai widget, injects dynamic variables |
 | `verify.py` | Server-side check that the interview actually finished. Load-bearing: `app.py` gates the completion code on it |
@@ -46,9 +46,12 @@ dashboard, so the two can drift.
   supplies, so removing it would mean no participant could ever be verified.
   The dashboard prompt therefore tells the agent never to call `end_call` on a
   normal close.
-- **Region moved into demographics**, where it also selects which ballot the vote
-  question shows.
-- **Vote recall added**, for the general election of 4 July 2024.
+- **US participants only.** The demographics are a US version: state and 5-digit
+  ZIP code for location, US education and income bands, born in the US derived
+  from country of birth.
+- **Vote recall added**, for the presidential election of 5 November 2024.
+  Candidates are shown in a random order per respondent, and the order shown is
+  saved as `vote_2024_order`.
 
 ## Secrets
 

@@ -11,9 +11,10 @@ instrument, the pre-interview question page and the firms and corporate waves.
 Differences from the parent project that matter here:
   - No pre-interview questions. The interview opens cold, so WAVE["mcq"] is empty
     and CAPTURED_VARS renders as "(none captured)".
-  - Region moved into the post-interview demographics, where it now also decides
-    which ballot the vote-recall question shows.
-  - Vote recall added. That is political-opinion data, so it is optional.
+  - US participants only. The post-interview demographics are a US version,
+    with state and ZIP code for location.
+  - Recall of the 2024 presidential vote added. That is political-opinion data,
+    so it is optional.
 
 IMPORTANT: the instrument that ACTUALLY RUNS is the copy pasted into the
 ElevenLabs dashboard. prompt_grievances_live_v0.1.md is this repo's record of it
@@ -22,10 +23,11 @@ temperature and first message live in the dashboard too and are likewise not
 version controlled here.
 """
 
+import random
 import re
 
 # --- Demographics (asked AFTER the interview) ------------------------------
-# UK-facing wording. Everything is asked after the interview: there is no
+# US wording. Everything is asked after the interview: there is no
 # pre-interview page, so nothing here is available to the agent and nothing
 # here can prime what the respondent says.
 # Prolific's demographic export also supplies age, sex, country of birth and
@@ -36,99 +38,106 @@ DEMOG_YEARS = [str(y) for y in range(2008, 1929, -1)]
 
 DEMOG_GENDER = ["Woman", "Man", "Other"]
 
-# Asked before the vote question, because it decides which ballot to show.
-DEMOG_REGIONS = ["North East", "North West", "Yorkshire & the Humber",
-                 "East Midlands", "West Midlands", "East of England", "London",
-                 "South East", "South West", "Scotland", "Wales",
-                 "Northern Ireland"]
+# 50 states plus DC, with USPS codes stored alongside the name for merging, as
+# with COUNTRY_CODES below. The territories share one option and no code: their
+# residents cannot vote for president, which the ballot's "not eligible" option
+# already covers.
+US_STATE_CODES = {
+    "Alabama": "AL", "Alaska": "AK", "Arizona": "AZ", "Arkansas": "AR",
+    "California": "CA", "Colorado": "CO", "Connecticut": "CT",
+    "Delaware": "DE", "District of Columbia": "DC", "Florida": "FL",
+    "Georgia": "GA", "Hawaii": "HI", "Idaho": "ID", "Illinois": "IL",
+    "Indiana": "IN", "Iowa": "IA", "Kansas": "KS", "Kentucky": "KY",
+    "Louisiana": "LA", "Maine": "ME", "Maryland": "MD", "Massachusetts": "MA",
+    "Michigan": "MI", "Minnesota": "MN", "Mississippi": "MS", "Missouri": "MO",
+    "Montana": "MT", "Nebraska": "NE", "Nevada": "NV", "New Hampshire": "NH",
+    "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY",
+    "North Carolina": "NC", "North Dakota": "ND", "Ohio": "OH",
+    "Oklahoma": "OK", "Oregon": "OR", "Pennsylvania": "PA",
+    "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD",
+    "Tennessee": "TN", "Texas": "TX", "Utah": "UT", "Vermont": "VT",
+    "Virginia": "VA", "Washington": "WA", "West Virginia": "WV",
+    "Wisconsin": "WI", "Wyoming": "WY",
+    "Puerto Rico or another US territory": "",
+}
 
-# --- Vote recall, 2024 general election -----------------------------------
-# Reference election: the UK general election of 4 July 2024. The next is not
-# due until 2029, so this stays the last one for the life of the study.
+US_STATES = list(US_STATE_CODES)
+
+
+def us_state_code(name: str) -> str:
+    """USPS code for a selected state, or "" for the territories option."""
+    return US_STATE_CODES.get(name, "")
+
+
+# --- Vote recall, 2024 presidential election ------------------------------
+# Reference election: the US presidential election of 5 November 2024. The next
+# is in November 2028; if fielding runs past it, this question needs updating.
 #
-# Parties, not candidates: candidates are constituency-specific, and there were
-# 650 ballots. Asking for a party is the standard BES / BSA vote-recall form.
+# Candidates rather than parties, because the presidential ballot lists
+# candidates. Kennedy withdrew in August 2024 but stayed on the ballot in many
+# states, so some respondents will recall voting for him. Cornel West and
+# everyone else falls under "Another candidate".
 #
-# Order is descending 2024 GB vote share, held fixed rather than randomised so
-# the pilot's responses stay comparable. Fixed order does carry a primacy effect
-# towards Labour; randomising per respondent is the alternative if that matters
-# more than comparability.
-#
-# Northern Ireland runs a separate party system and neither Labour nor the
-# Conservatives stand there, so NI respondents get their own ballot. Showing the
-# GB list to an NI respondent would force an inaccurate answer.
+# Listed here in descending national popular vote, but the candidates are shown
+# in an order randomised per respondent (vote_order below): a fixed order in a
+# two-candidate race hands the primacy effect to one side. The order shown is
+# saved with the answer, as vote_2024_order.
 #
 # SPECIAL CATEGORY DATA: vote choice is a political opinion under UK GDPR
-# Article 9. Hence the explicit opt-out below, and the question must stay
-# optional in app.py. Do not add it to the required list.
-DEMOG_VOTE_GB = [
-    "Labour",
-    "Conservative",
-    "Reform UK",
-    "Liberal Democrat",
-    "Green Party",
-    "Scottish National Party (SNP)",
-    "Plaid Cymru",
-    "Another party",
-    "An independent candidate",
+# Article 9, which binds LSE as controller wherever the respondent lives. Hence
+# the explicit opt-out below, and the question must stay optional in app.py. Do
+# not add it to the required list.
+DEMOG_VOTE = [
+    "Donald Trump (Republican)",
+    "Kamala Harris (Democrat)",
+    "Jill Stein (Green)",
+    "Robert F. Kennedy Jr. (independent)",
+    "Chase Oliver (Libertarian)",
+    "Another candidate",
     "I did not vote",
     "I was not eligible to vote",
     "I cannot remember",
     "Prefer not to say",
 ]
 
-DEMOG_VOTE_NI = [
-    "Sinn Féin",
-    "Democratic Unionist Party (DUP)",
-    "Social Democratic and Labour Party (SDLP)",
-    "Alliance Party",
-    "Ulster Unionist Party (UUP)",
-    "Traditional Unionist Voice (TUV)",
-    "Another party",
-    "An independent candidate",
-    "I did not vote",
-    "I was not eligible to vote",
-    "I cannot remember",
-    "Prefer not to say",
-]
-
-# Answers that record something other than a party choice. Kept as a set so
+# Answers that record something other than a candidate choice. Kept as a set so
 # analysis can separate abstention and refusal from a vote without string
 # matching on display labels.
 DEMOG_VOTE_NON_ANSWERS = {"I did not vote", "I was not eligible to vote",
                           "I cannot remember", "Prefer not to say"}
 
+# Census attainment categories, plus "Other" for qualifications gained abroad.
 DEMOG_EDUCATION = [
-    "No formal qualifications",
-    "GCSEs, National 5s or equivalent",
-    "A-levels, Scottish Highers, BTEC or equivalent",
-    "Apprenticeship or NVQ",
-    "HNC, HND or foundation degree",
+    "Less than high school",
+    "High school diploma or GED",
+    "Some college, no degree",
+    "Associate degree",
     "Bachelor's degree",
-    "Master's degree or postgraduate diploma",
-    "Doctorate",
+    "Master's degree",
+    "Professional degree (for example JD or MD)",
+    "Doctorate (for example PhD)",
     "Other",
 ]
 
 DEMOG_MARITAL = [
     "Single, never married",
-    "Married or in a civil partnership",
+    "Married",
     "Living with a partner",
     "Separated",
-    "Divorced or civil partnership dissolved",
-    "Widowed or surviving civil partner",
+    "Divorced",
+    "Widowed",
 ]
 
 DEMOG_CHILDREN = ["0", "1", "2", "3", "4", "5 or more"]
 
 DEMOG_INCOME = [
-    "Under £15,000",
-    "£15,000 to £24,999",
-    "£25,000 to £34,999",
-    "£35,000 to £49,999",
-    "£50,000 to £74,999",
-    "£75,000 to £99,999",
-    "£100,000 or more",
+    "Under $25,000",
+    "$25,000 to $49,999",
+    "$50,000 to $74,999",
+    "$75,000 to $99,999",
+    "$100,000 to $149,999",
+    "$150,000 to $199,999",
+    "$200,000 or more",
     "Don't know",
 ]
 
@@ -209,9 +218,25 @@ def country_code(name: str) -> str:
     """ISO alpha-2 for a selected country name, or "" for Kosovo and Other."""
     return COUNTRY_CODES.get(name, "")
 
-# UK outward code only (e.g. SW1A, M1) — never the full postcode. Lives here
+# 5-digit ZIP only, never ZIP+4: a coarse location, not an address. Lives here
 # rather than in app.py so the smoke test can exercise it.
-POSTCODE_OUTWARD = re.compile(r"^[A-Z]{1,2}[0-9][A-Z0-9]?$")
+ZIP_CODE = re.compile(r"^[0-9]{5}$")
+
+# Options that always stay at the bottom of the ballot, in their listed order:
+# the catch-all and the non-answers.
+DEMOG_VOTE_FIXED_TAIL = {"Another candidate"} | DEMOG_VOTE_NON_ANSWERS
+
+
+def vote_order(seed: str) -> list:
+    """DEMOG_VOTE in the order one respondent sees it: candidates shuffled,
+    catch-all and non-answers last. Deterministic in seed, so the order holds
+    across Streamlit reruns and can be recomputed from the session id; the
+    vote_2024_order saved with the answer remains the record. Lives here rather
+    than in app.py so the smoke test can exercise it."""
+    named = [o for o in DEMOG_VOTE if o not in DEMOG_VOTE_FIXED_TAIL]
+    tail = [o for o in DEMOG_VOTE if o in DEMOG_VOTE_FIXED_TAIL]
+    random.Random(seed).shuffle(named)
+    return named + tail
 
 # --- The wave -------------------------------------------------------------
 # Kept as a dict rather than flat constants so live_voice.py needs no changes.

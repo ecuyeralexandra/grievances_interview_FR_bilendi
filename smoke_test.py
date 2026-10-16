@@ -81,46 +81,65 @@ def run():
     check("year of birth range plausible",
           config.DEMOG_YEARS[0] == "2008" and config.DEMOG_YEARS[-1] == "1930")
 
-    # --- region: drives the ballot, so it has to be exact -----------------
-    check("twelve UK regions and nations", len(config.DEMOG_REGIONS) == 12)
-    check("Northern Ireland present, it selects the NI ballot",
-          "Northern Ireland" in config.DEMOG_REGIONS)
-    check("no duplicate regions",
-          len(config.DEMOG_REGIONS) == len(set(config.DEMOG_REGIONS)))
+    # --- US only: no UK demographics left ---------------------------------
+    for gone in ("DEMOG_REGIONS", "DEMOG_VOTE_GB", "DEMOG_VOTE_NI",
+                 "POSTCODE_OUTWARD"):
+        check(f"config.{gone} removed", not hasattr(config, gone))
+    check("no pound amounts left", not any("£" in o for o in demog))
 
-    # --- vote recall, 2024 general election -------------------------------
-    gb, nirl = config.DEMOG_VOTE_GB, config.DEMOG_VOTE_NI
-    check("GB ballot has the seven parties that stood across GB",
-          {"Labour", "Conservative", "Reform UK", "Liberal Democrat",
-           "Green Party", "Scottish National Party (SNP)",
-           "Plaid Cymru"} <= set(gb))
-    check("NI ballot carries the NI party system",
-          {"Sinn Féin", "Democratic Unionist Party (DUP)",
-           "Social Democratic and Labour Party (SDLP)", "Alliance Party",
-           "Ulster Unionist Party (UUP)",
-           "Traditional Unionist Voice (TUV)"} <= set(nirl))
-    # Neither stood in NI in 2024, so offering them would force a false answer.
-    check("NI ballot excludes Labour and the Conservatives",
-          not {"Labour", "Conservative"} & set(nirl))
+    # --- states: stored with USPS codes for merging -----------------------
+    check("50 states, DC and one territories option",
+          len(config.US_STATES) == 52)
+    check("no duplicate states",
+          len(config.US_STATES) == len(set(config.US_STATES)))
+    state_codes = [c for c in config.US_STATE_CODES.values() if c]
+    check("51 distinct two-letter state codes",
+          len(state_codes) == 51 == len(set(state_codes))
+          and all(len(c) == 2 and c.isalpha() and c.isupper()
+                  for c in state_codes))
+    for name, code in (("District of Columbia", "DC"), ("California", "CA"),
+                       ("Texas", "TX"), ("Maine", "ME"), ("Missouri", "MO"),
+                       ("Montana", "MT"), ("Alaska", "AK"), ("Arizona", "AZ")):
+        check(f"{name} is {code}", config.us_state_code(name) == code)
+    check("territories option has no code",
+          config.us_state_code("Puerto Rico or another US territory") == "")
+
+    # --- vote recall, 2024 presidential election --------------------------
+    ballot = config.DEMOG_VOTE
+    check("ballot names both major-party candidates",
+          {"Donald Trump (Republican)", "Kamala Harris (Democrat)"}
+          <= set(ballot))
     # Article 9 data: the opt-out is the reason this question can be asked.
-    for ballot, name in ((gb, "GB"), (nirl, "NI")):
-        check(f"{name} ballot offers an explicit opt-out",
-              "Prefer not to say" in ballot)
-        check(f"{name} ballot separates abstention from refusal",
-              {"I did not vote", "I was not eligible to vote",
-               "I cannot remember"} <= set(ballot))
-        check(f"{name} ballot has a catch-all", "Another party" in ballot)
-        check(f"{name} ballot has no duplicates",
-              len(ballot) == len(set(ballot)))
-        check(f"{name} ballot options all non-empty",
-              all(o.strip() for o in ballot))
-        # a non-answer sitting above the parties would invite satisficing
-        check(f"{name} ballot puts non-answers last",
-              all(o in config.DEMOG_VOTE_NON_ANSWERS
-                  for o in ballot[-len(config.DEMOG_VOTE_NON_ANSWERS):]))
-    check("non-answers are a subset of both ballots",
-          config.DEMOG_VOTE_NON_ANSWERS <= set(gb)
-          and config.DEMOG_VOTE_NON_ANSWERS <= set(nirl))
+    check("ballot offers an explicit opt-out", "Prefer not to say" in ballot)
+    check("ballot separates abstention from refusal",
+          {"I did not vote", "I was not eligible to vote",
+           "I cannot remember"} <= set(ballot))
+    check("ballot has a catch-all", "Another candidate" in ballot)
+    check("ballot has no duplicates", len(ballot) == len(set(ballot)))
+    check("ballot options all non-empty", all(o.strip() for o in ballot))
+    # a non-answer sitting above the candidates would invite satisficing
+    check("ballot puts non-answers last",
+          all(o in config.DEMOG_VOTE_NON_ANSWERS
+              for o in ballot[-len(config.DEMOG_VOTE_NON_ANSWERS):]))
+    check("non-answers are a subset of the ballot",
+          config.DEMOG_VOTE_NON_ANSWERS <= set(ballot))
+
+    # --- candidate order: random per respondent, recorded, tail fixed -----
+    tail = [o for o in ballot if o in config.DEMOG_VOTE_FIXED_TAIL]
+    orders = [config.vote_order(f"session{i}") for i in range(200)]
+    check("every order shows exactly the ballot's options",
+          all(sorted(o) == sorted(ballot) for o in orders))
+    check("catch-all and non-answers always last, in listed order",
+          all(o[-len(tail):] == tail for o in orders))
+    check("same seed gives the same order (stable across reruns)",
+          config.vote_order("abc") == config.vote_order("abc"))
+    # with five candidates, 200 sessions all starting with the same one would
+    # mean the shuffle is not happening
+    firsts = {o[0] for o in orders}
+    check("candidates actually shuffled across sessions",
+          firsts >= {"Donald Trump (Republican)", "Kamala Harris (Democrat)"})
+    check("candidate listed first shows up first roughly 1 time in 5",
+          20 <= sum(o[0] == ballot[0] for o in orders) <= 70)
     # occupational battery is gone with the pre-interview page
     check("occupation not asked", not hasattr(config, "DEMOG_OCCUPATION"))
 
@@ -128,8 +147,8 @@ def run():
     check("country list is long enough to be real", len(config.COUNTRIES) > 190)
     check("no duplicate countries",
           len(config.COUNTRIES) == len(set(config.COUNTRIES)))
-    check("United Kingdom present (drives the born_uk derivation)",
-          "United Kingdom" in config.COUNTRIES)
+    check("United States present (drives the born_us derivation)",
+          "United States" in config.COUNTRIES)
     check("Other last, as the safety valve", config.COUNTRIES[-1] == "Other")
     check("no blank country entries", all(c.strip() for c in config.COUNTRIES))
 
@@ -158,13 +177,12 @@ def run():
     check("no emoji in country names",
           not any(ord(ch) >= 0x1F1E6 for name in config.COUNTRIES for ch in name))
 
-    # --- postcode: outward code only, never a full postcode ---------------
-    for good in ("M1", "B33", "CR2", "W1A", "SW1A", "EC1V", "DN55"):
-        check(f"outward code accepted: {good}",
-              bool(config.POSTCODE_OUTWARD.match(good)))
-    for bad in ("SW1A1AA", "M11AE", "", "123", "LONDON", "sw1a"):
-        check(f"rejected: {bad or '(empty)'}",
-              not config.POSTCODE_OUTWARD.match(bad))
+    # --- ZIP: 5 digits only, never ZIP+4 -----------------------------------
+    for good in ("10001", "02139", "99501", "00501"):
+        check(f"ZIP accepted: {good}", bool(config.ZIP_CODE.match(good)))
+    for bad in ("1000", "100011", "10001-1234", "100011234", "", "ABCDE",
+                "1000A"):
+        check(f"rejected: {bad or '(empty)'}", not config.ZIP_CODE.match(bad))
 
     # --- live-voice dynamic variables ------------------------------------
     dv = live_voice._dynamic_variables(config.WAVE, NO_MCQ, "TESTPID123")
