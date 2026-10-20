@@ -7,9 +7,23 @@ the API key stays in secrets and never reaches the browser.
 
 Matching is on PROLIFIC_PID, which live_voice.py sends both as the widget's
 user-id attribute and as a dynamic variable. The listing is filtered by agent id
-only: an earlier version also passed call_start_after_unix, which appears to be
-rejected by the API and made every check fail before it looked at anything. Recency
-is handled here instead, by taking the most recently started match.
+and user_id (the widget's user-id attribute, so the PID), which returns only this
+participant's conversations. An earlier version also passed call_start_after_unix,
+which appears to be rejected by the API and made every check fail before it looked
+at anything.
+
+ANY COMPLETED CONVERSATION COUNTS, NOT ONLY THE LATEST
+The 19 Oct 2026 pilot stranded 7 of 12 participants who had finished. After the
+End node hangs up, the widget offers its call button again; participants pressed
+it, and each press opened a new 3-48 second conversation. The gate then judged
+only that most recent stub and answered "unfinished" for ever. A conversation
+that reached the workflow End node is proof of a finished interview whatever
+came after it, so the gate now passes if any of the participant's conversations
+on this agent reached End.
+
+The old agent-wide listing also read only its first page (30 conversations) and
+fetched every one of them in full on each tap: slow, and once the agent has more
+than 30 calls an earlier participant's interview falls off the page entirely.
 
 WHAT COUNTS AS FINISHED
 When a workflow End node terminates a call, it invokes the end_call system tool
@@ -152,50 +166,61 @@ def find_interview(api_key, agent_id, pid, debug=False):
     """
     if not (api_key and agent_id and pid):
         return "error", "missing api key, agent id or participant id"
-    query = urllib.parse.urlencode({"agent_id": agent_id})
     try:
-        listing = _get(f"/conversations?{query}", api_key)
+        summaries = _list(api_key, {"agent_id": agent_id, "user_id": pid})
+        if not summaries:
+            # user_id not honoured for this conversation: fall back to the
+            # agent-wide listing and match on the dynamic variable. One page
+            # only: every candidate costs a full fetch while the participant waits.
+            summaries = _list(api_key, {"agent_id": agent_id}, max_pages=1)
     except (urllib.error.URLError, RuntimeError, ValueError,
             TimeoutError) as exc:
         return "error", str(exc)
 
-    candidates = listing.get("conversations") or []
-
-    # Always fetch details for candidates: the list response is a summary and
-    # will not carry dynamic variables or termination reasons.
+    # The list response is a summary without dynamic variables or tool results,
+    # so each candidate is fetched in full. Newest first, stopping at the first
+    # that reached End.
     matched = []
-    for conv in candidates:
-        cid = conv.get("conversation_id")
+    for summary in sorted(summaries, key=lambda c: c.get("start_time_unix_secs") or 0,
+                          reverse=True):
+        cid = summary.get("conversation_id")
         if not cid:
-            continue
-        if matches_pid(conv, pid):
-            matched.append(conv)
             continue
         try:
             full = _get(f"/conversations/{cid}", api_key)
         except Exception:
             continue
-        if matches_pid(full, pid):
-            matched.append(full)
+        if not matches_pid(full, pid):
+            continue
+        matched.append(full)
+        ended, evidence = reached_end(full)
+        if ended:
+            if debug:
+                print("CONVERSATION DEBUG " + json.dumps(full)[:8000], flush=True)
+            full["_verify_evidence"] = f"{evidence}; {len(matched)} checked"
+            return "complete", full
 
     if not matched:
         return "not_found", None
 
-    # Most recently started match, so a retry after an abandoned attempt is
-    # judged on the latest conversation rather than the longest.
+    # Nothing reached End: report on the most recent attempt.
     best = max(matched, key=_started)
-
-    # Re-fetch the winner in full, so reached_end sees everything available.
-    cid = best.get("conversation_id")
-    if cid:
-        try:
-            best = _get(f"/conversations/{cid}", api_key)
-        except Exception:
-            pass
-
     if debug:
         print("CONVERSATION DEBUG " + json.dumps(best)[:8000], flush=True)
+    best["_verify_evidence"] = reached_end(best)[1]
+    return "unfinished", best
 
-    ended, evidence = reached_end(best)
-    best["_verify_evidence"] = evidence
-    return ("complete" if ended is True else "unfinished"), best
+
+def _list(api_key, params, max_pages=3):
+    """Conversation summaries for a listing query, following the cursor."""
+    out, cursor = [], None
+    for _ in range(max_pages):
+        q = dict(params, page_size=100)
+        if cursor:
+            q["cursor"] = cursor
+        page = _get(f"/conversations?{urllib.parse.urlencode(q)}", api_key)
+        out += page.get("conversations") or []
+        cursor = page.get("next_cursor")
+        if not page.get("has_more") or not cursor:
+            break
+    return out

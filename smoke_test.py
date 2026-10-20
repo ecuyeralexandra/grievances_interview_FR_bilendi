@@ -261,8 +261,40 @@ def run():
     check("missing duration reads as zero", verify._duration({}) == 0)
     check("no api key returns an error, not a pass",
           verify.find_interview("", "agent", pid)[0] == "error")
-    check("most recent match wins", verify._started(
+    check("start time read from metadata", verify._started(
         {"metadata": {"start_time_unix_secs": 1785870853}}) == 1785870853)
+
+    # The 19 Oct 2026 failure: a finished interview, then a newer 3-second stub
+    # from pressing the widget's call button again. Must still pass the gate.
+    done = {"conversation_id": "c_done", "metadata": {"start_time_unix_secs": 100},
+            "conversation_initiation_client_data": {"dynamic_variables": {"PROLIFIC_PID": pid}},
+            "transcript": [{"tool_results": [{"result_value":
+                '{"steps":[{"results":[{"tool_name":"end_call","result_value":'
+                '"Ending call as part of a workflow route."}]}]}'}]}]}
+    stub = {"conversation_id": "c_stub", "metadata": {"start_time_unix_secs": 200,
+            "termination_reason": "Client disconnected: 1000"},
+            "conversation_initiation_client_data": {"dynamic_variables": {"PROLIFIC_PID": pid}},
+            "transcript": [{"role": "agent", "message": "Hi, and thanks for taking part."}]}
+    fake = {"c_done": done, "c_stub": stub}
+    real_get = verify._get
+
+    def fake_get(path, api_key, timeout=10):
+        if path.startswith("/conversations?"):
+            return {"conversations": [{"conversation_id": c, "start_time_unix_secs":
+                                       fake[c]["metadata"]["start_time_unix_secs"]} for c in fake],
+                    "has_more": False}
+        return json.loads(json.dumps(fake[path.rsplit("/", 1)[-1]]))
+
+    verify._get = fake_get
+    try:
+        result, detail = verify.find_interview("k", "agent", pid)
+        check("finished interview passes despite a newer stub",
+              result == "complete" and detail["conversation_id"] == "c_done")
+        del fake["c_done"]
+        check("stub alone is still unfinished",
+              verify.find_interview("k", "agent", pid)[0] == "unfinished")
+    finally:
+        verify._get = real_get
 
     print("\nAll smoke checks passed.")
 

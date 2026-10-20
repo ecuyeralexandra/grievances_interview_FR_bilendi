@@ -269,7 +269,8 @@ def step_live():
     st.divider()
     st.write("**Then tap Start below** to begin. Talk naturally, and you can "
              "interrupt just like a phone call. **When the interviewer says "
-             "you're done, tap Finish** underneath.")
+             "you're done, tap Finish** underneath. The call hangs up by itself "
+             "at the end, so there is no need to press the call button again.")
     live_voice.render_widget(agent_id, config.WAVE, ss.mcq,
                              ss.get("prolific_pid", ""))
     _finish_gate()
