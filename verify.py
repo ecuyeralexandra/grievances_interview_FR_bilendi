@@ -21,6 +21,16 @@ that reached the workflow End node is proof of a finished interview whatever
 came after it, so the gate now passes if any of the participant's conversations
 on this agent reached End.
 
+A TAP THAT COMES TOO EARLY IS "PENDING", NOT "UNFINISHED"
+Restart calls on 19 Oct show participants tapping Finish before calling again,
+and being told the interview had not reached the end, although the same
+conversations pass this check today. At the moment of the tap the End had not
+been recorded yet: the agent was still saying its last line, or ElevenLabs was
+still processing the call. So when nothing has reached End and the newest
+conversation is not yet "done", or ended under PENDING_GRACE_SECS ago, the
+answer is "pending" and app.py checks again by itself instead of sending the
+participant back to the call.
+
 The old agent-wide listing also read only its first page (30 conversations) and
 fetched every one of them in full on each tap: slow, and once the agent has more
 than 30 calls an earlier participant's interview falls off the page entirely.
@@ -45,6 +55,7 @@ Deliberately NO duration fallback. A duration threshold would pass a participant
 who left the tab open in silence, which is the gaming this gate exists to stop.
 """
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +64,11 @@ API_ROOT = "https://api.elevenlabs.io/v1/convai"
 
 # Conversations can sit in a processing state briefly after the call ends.
 LIVE_STATUSES = {"done", "processing"}
+
+
+# How long after a call ends a conversation with no End yet still counts as
+# "pending" rather than "unfinished".
+PENDING_GRACE_SECS = 120
 
 
 # The reason string an End node supplies when it terminates the call. An agent
@@ -96,6 +112,26 @@ def _started(conv):
         if isinstance(meta.get(key), (int, float)):
             return meta[key]
     return 0
+
+
+def _ended_ago(conv, now):
+    """Seconds since the call ended, from start time plus duration."""
+    start = _started(conv)
+    if not start:
+        return None
+    return now - (start + _duration(conv))
+
+
+def is_pending(conv, now):
+    """Could this conversation still turn out to have reached End?
+
+    True while the call is live or being processed, and for PENDING_GRACE_SECS
+    after it ends. Pure function.
+    """
+    if conv.get("status") not in ("done", "failed"):
+        return True
+    ago = _ended_ago(conv, now)
+    return ago is not None and ago < PENDING_GRACE_SECS
 
 
 def matches_pid(conv, pid):
@@ -154,11 +190,13 @@ def reached_end(conv):
     return False, f"no workflow-route end_call; termination_reason={reason!r}"
 
 
-def find_interview(api_key, agent_id, pid, debug=False):
+def find_interview(api_key, agent_id, pid, debug=False, now=None):
     """Look for this participant's completed interview.
 
     Returns (result, detail) where result is one of:
       "complete"    the workflow reached its End node
+      "pending"     nothing reached End yet, but the newest conversation is
+                    still live, processing or only just ended: check again
       "unfinished"  a matching conversation that did not
       "not_found"   nothing matching yet
       "error"       could not reach the API; detail carries the reason
@@ -207,8 +245,13 @@ def find_interview(api_key, agent_id, pid, debug=False):
     best = max(matched, key=_started)
     if debug:
         print("CONVERSATION DEBUG " + json.dumps(best)[:8000], flush=True)
-    best["_verify_evidence"] = reached_end(best)[1]
-    return "unfinished", best
+    now = time.time() if now is None else now
+    ago = _ended_ago(best, now)
+    best["_verify_evidence"] = (
+        f"{reached_end(best)[1]}; newest status={best.get('status')!r}, "
+        f"ended {ago:.0f}s ago" if ago is not None else
+        f"{reached_end(best)[1]}; newest status={best.get('status')!r}")
+    return ("pending" if is_pending(best, now) else "unfinished"), best
 
 
 def _list(api_key, params, max_pages=3):

@@ -160,6 +160,12 @@ def step_landing():
         goto("live"); st.rerun()
 
 
+# The finish gate re-checks a "pending" interview every VERIFY_POLL_SECS for up
+# to VERIFY_WAIT_SECS before answering.
+VERIFY_POLL_SECS = 5
+VERIFY_WAIT_SECS = 60
+
+
 def _finish_gate():
     """HARD gate: the participant cannot reach the demographics, and therefore the
     completion code, until ElevenLabs confirms the workflow reached its End node.
@@ -183,22 +189,35 @@ def _finish_gate():
                  "sort it out.")
         return
 
-    st.warning("Once the interviewer has said goodbye, tap below to continue.")
+    st.warning("Once the interviewer has said goodbye and the call has hung up, "
+               "tap below to continue.")
     if st.button("✅ I've finished the conversation", type="primary"):
         ss.verify_attempts += 1
-        with st.spinner("Checking your interview..."):
-            try:
-                result, detail = verify.find_interview(
-                    api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
-                    debug=debug_conversations())
-            except Exception as exc:
-                # find_interview is supposed to return ("error", reason) rather
-                # than raise, but an unhandled exception here took the whole app
-                # down and stranded the participant with no completion code and
-                # no way back. Degrade to the error branch instead, and keep the
-                # exception type so it is diagnosable from verify_detail.
-                result = "error"
-                detail = f"{type(exc).__name__}: {exc}"
+        # A tap during the agent's last line, or while ElevenLabs is still
+        # processing the call, finds no End yet. Keep checking instead of
+        # answering "unfinished": on 19 Oct that answer sent finished
+        # participants back to the call button (see verify.py).
+        with st.spinner("Confirming your interview, this can take up to a "
+                        "minute..."):
+            deadline = time.time() + VERIFY_WAIT_SECS
+            while True:
+                try:
+                    result, detail = verify.find_interview(
+                        api_key, elevenlabs_agent_id(), ss.get("prolific_pid", ""),
+                        debug=debug_conversations())
+                except Exception as exc:
+                    # find_interview is supposed to return ("error", reason)
+                    # rather than raise, but an unhandled exception here took the
+                    # whole app down and stranded the participant with no
+                    # completion code and no way back. Degrade to the error
+                    # branch instead, and keep the exception type so it is
+                    # diagnosable from verify_detail.
+                    result = "error"
+                    detail = f"{type(exc).__name__}: {exc}"
+                if (result not in ("pending", "not_found")
+                        or time.time() + VERIFY_POLL_SECS > deadline):
+                    break
+                time.sleep(VERIFY_POLL_SECS)
         if isinstance(detail, dict):
             ss.conversation_id = detail.get("conversation_id", "")
             ss.interview_seconds = verify._duration(detail)
@@ -211,19 +230,33 @@ def _finish_gate():
             ss.verify_detail = f"complete ({evidence})"
             _save("interview_finished")
             goto("demographics"); st.rerun()
+        elif result == "pending":
+            ss.verify_detail = f"pending ({evidence})"
+            st.info("Your interview is still being processed. Please wait a "
+                    "moment and tap again. There is no need to call the "
+                    "interviewer again.")
         elif result == "unfinished":
             ss.verify_detail = f"unfinished ({evidence})"
-            st.error("It looks like the interview didn't reach the end. Please "
-                     "carry on with the interviewer above, and tap this again "
-                     "once they've said goodbye.")
+            st.error("It looks like the interview stopped before the end. If the "
+                     "interviewer has already said goodbye, please wait a minute "
+                     "and tap again. If your call dropped part-way through, tap "
+                     "the call button to carry on with the interviewer.")
         elif result == "not_found":
             ss.verify_detail = "not_found"
-            st.info("We can't see your interview yet. If you've only just "
-                    "finished, give it a few seconds and tap again.")
+            st.info("We can't see your interview yet. Please wait a moment and "
+                    "tap again.")
         else:
             ss.verify_detail = f"error:{evidence}"
             print(f"VERIFY ERROR {ss.get('session_id')}: {evidence}", flush=True)
             st.info("We couldn't check just now. Please tap again in a moment.")
+        if result != "complete":
+            # Record every refused tap, with the reason: on 19 Oct only
+            # successes were saved, so why finished participants were refused
+            # could not be shown from the data.
+            print(f"VERIFY REFUSED session={ss.get('session_id')} "
+                  f"pid={ss.get('prolific_pid')} attempt={ss.verify_attempts} "
+                  f"detail={ss.verify_detail}", flush=True)
+            _save("verify_refused")
 
     # Surface the reason on screen with ?debug=1, so diagnosing a failing check
     # doesn't mean digging through deployment logs.
@@ -269,7 +302,7 @@ def step_live():
     st.divider()
     st.write("**Then tap Start below** to begin. Talk naturally, and you can "
              "interrupt just like a phone call. **When the interviewer says "
-             "you're done, tap Finish** underneath. The call hangs up by itself "
+             "goodbye, tap Finish** underneath. The call hangs up by itself "
              "at the end, so there is no need to press the call button again.")
     live_voice.render_widget(agent_id, config.WAVE, ss.mcq,
                              ss.get("prolific_pid", ""))

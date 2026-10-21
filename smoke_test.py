@@ -271,7 +271,8 @@ def run():
             "transcript": [{"tool_results": [{"result_value":
                 '{"steps":[{"results":[{"tool_name":"end_call","result_value":'
                 '"Ending call as part of a workflow route."}]}]}'}]}]}
-    stub = {"conversation_id": "c_stub", "metadata": {"start_time_unix_secs": 200,
+    stub = {"conversation_id": "c_stub", "status": "done",
+            "metadata": {"start_time_unix_secs": 200, "call_duration_secs": 3,
             "termination_reason": "Client disconnected: 1000"},
             "conversation_initiation_client_data": {"dynamic_variables": {"PROLIFIC_PID": pid}},
             "transcript": [{"role": "agent", "message": "Hi, and thanks for taking part."}]}
@@ -292,7 +293,18 @@ def run():
               result == "complete" and detail["conversation_id"] == "c_done")
         del fake["c_done"]
         check("stub alone is still unfinished",
-              verify.find_interview("k", "agent", pid)[0] == "unfinished")
+              verify.find_interview("k", "agent", pid, now=1000)[0] == "unfinished")
+        # A tap before the End is recorded (last line still playing, or the call
+        # still processing) is "pending", so the app re-checks instead of
+        # sending the participant back to the call button.
+        check("stub that ended a minute ago is pending",
+              verify.find_interview("k", "agent", pid, now=263)[0] == "pending")
+        stub["status"] = "processing"
+        check("processing conversation is pending however old",
+              verify.find_interview("k", "agent", pid, now=10000)[0] == "pending")
+        stub["status"] = "in-progress"
+        check("live call is pending",
+              verify.find_interview("k", "agent", pid, now=10000)[0] == "pending")
     finally:
         verify._get = real_get
 
