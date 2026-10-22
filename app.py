@@ -94,6 +94,16 @@ def goto(step):
     st.session_state.step = step
 
 
+def _esc(s):
+    """Streamlit renders question labels and option labels as Markdown, and
+    treats text between two "$" signs as LaTeX: "$15,000 to $24,999" comes out
+    as garbled italic maths. A backslash makes the dollar sign literal. Pass
+    this as format_func for options, and wrap labels with it, wherever a "$"
+    appears. The value returned by the widget is still the original option, so
+    stored answers keep their plain "$"."""
+    return str(s).replace("$", "\\$")
+
+
 def _save(event):
     """Write a JSON record of this session. NOTE: storage.save_session still
     writes to ./transcripts, which is EPHEMERAL on Streamlit Community Cloud —
@@ -364,7 +374,7 @@ def step_demographics():
 
     d["household_income"] = st.radio(
         "Total household income last year, before taxes",
-        config.DEMOG_INCOME, index=None, key="d_income")
+        config.DEMOG_INCOME, index=None, format_func=_esc, key="d_income")
     st.caption("Everyone in your household added together. Leave blank if "
                "you'd rather not answer.")
 
