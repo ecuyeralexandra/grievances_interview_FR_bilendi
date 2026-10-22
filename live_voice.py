@@ -37,7 +37,10 @@ import streamlit.components.v1 as components
 
 import config
 
-WIDGET_SRC = "https://unpkg.com/@elevenlabs/convai-widget-embed"
+# Pinned. Unpinned, unpkg serves whatever ElevenLabs released last: 0.21.x
+# (20-21 Oct 2026) arrived between the pilot and the next test, which had no
+# agent audio. 0.20.0 is the version the 19 Oct pilot ran on.
+WIDGET_SRC = "https://unpkg.com/@elevenlabs/convai-widget-embed@0.20.0"
 
 
 def _dynamic_variables(wave, mcq, prolific_pid=""):
