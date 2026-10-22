@@ -1,0 +1,44 @@
+# October pilot: updates made during the pilot
+
+Both apps (UK `grievances_interview_platform_short`, US `grievances_interview_us`)
+and both ElevenLabs agents (Grievances-UK-pilot, Grievances-US-pilot) were
+changed while the October pilot ran. Participants are analysed by the agent
+version and app state they ran on (cohort below). Each conversation records its
+agent `version_id`, so the cohort is read from the data, not from the date.
+
+## Cohorts
+
+| Cohort | When | UK agent version | US agent version | App state | Interviews |
+|---|---|---|---|---|---|
+| A. Launch | 19 Oct 17:13 UTC to 20 Oct 09:00 | agtvrsn_3701m5ab1wdae2ashtz35zy3xqbx | agtvrsn_6601m5ab1sckfynr7esqzya71ay3 | original finish gate; widget unpinned (ran 0.20.0) | UK 5, US 5 completers |
+| B. Gate fixed | 22 Oct, morning | agtvrsn_8701m5fr632hfryryabq0h21adw3 | agtvrsn_0601m5fr65mke02awnfsn4pgfq4e | both gate fixes, widget pinned to 0.20.0, "$" fix | UK 2, US 2 completers |
+| C. Follow-up density | after `scripts/patch_agents_2026-10-22.py --apply` | new version, see the script output | new version | as B | last 10 places |
+
+## Bugs found at launch, and how they were fixed
+
+| Date | Problem | Evidence | Fix | Commit (UK / US) |
+|---|---|---|---|---|
+| 19 Oct | Finished participants got no completion code | 7 of 12 finished participants on 19 Oct were stranded: after the End node hung up they pressed the widget's call button again, opening a short new conversation, and the gate judged only the newest one | The gate passes if **any** conversation reached End; listing filtered by participant and paginated; the app says the call hangs up by itself | 2f7d0d4 / 076a611 (20 Oct) |
+| 19-21 Oct | Second gate failure: "not finished" on a finished interview | Restart calls show participants tapping Finish before calling again and being told the interview had not reached the end, while the agent was still saying its last line or ElevenLabs was still processing the call | A conversation that is live, processing or ended under 120 s ago is "pending", and one tap re-checks every 5 s for up to 60 s; the message no longer sends people back to the call; refused taps are logged (`verify_refused`) | 22ccf07 / e7b3498 (21 Oct) |
+| 21 Oct | The app says wait for "goodbye", but the agent's last line had none | Transcripts | Agent End ("Say") line ends with "Goodbye!" | agent versions of cohort B |
+| 21 Oct | Testing the end of the interview took a full interview | – | Test-only edge "banana banana banana" from Interview to Say | added 21 Oct, removed by the 22 Oct patch |
+| 22 Oct | Test calls had no agent audio in the browser, although ElevenLabs generated it | The widget was loaded unpinned from unpkg; 0.21.0 to 0.21.2 shipped on 20-21 Oct | Widget pinned to 0.20.0, the version the 19 Oct pilot ran | bd0f1cb / fd82473 |
+| 22 Oct | US income options showed as italic maths | Streamlit reads text between two "$" as LaTeX | "$" escaped in the displayed label only | 590407b / 1c0a48a |
+
+## Agent edits of 22 Oct (cohort C)
+
+From the cohort A and B transcripts. Each edit rewords an existing line; no new rule is added.
+
+| Problem | Evidence | Old line | New line |
+|---|---|---|---|
+| Too many follow-ups, respondent irritation | Part I follow-ups per minute 2.7 (UK) and 2.0 (US) on 19-20 Oct, against 1.5 and 1.8 in September; one respondent: "these questions are really quite annoying" | "Exhaustively explore each issue… Do not rush to conclude Part I. Only when all aspects of the raised topics have been thoroughly and deeply investigated should you ask…" | "Explore each issue the respondent raises with 2 to 4 follow-ups, and move on to the next issue they raised once an answer adds no new reason or example. When every issue they raised has been covered, ask…" |
+| Pressing after "I don't know" | One respondent said "I don't know" 4 times in Part II, the agent asked 4 more follow-ups after the first | "If they can't answer, retry from a different angle before moving on." | "If they can't answer, ask once from a different angle, then move on to the next issue." |
+| Part II question quota | "6 to 10 questions" is filled even when answers run out | "Ask roughly 6 to 10 questions on the root causes of the issues they mentioned in Part 1." | "Ask about the root causes of each issue they mentioned in Part I, one issue at a time, with 1 to 2 follow-ups per issue." |
+| Summary step repeats the hand-off line | One US interview: "I'll now briefly sum up what you've shared" said 3 times, respondent confused | Summary node: "Provide a concise 2–3 sentence wrap-up…" | "Your first reply in this step is a concise 2–3 sentence wrap-up…" |
+| Test edge live during Prolific | Banana edge on both agents during cohort B (not triggered) | – | removed |
+
+## Open, not changed here
+
+- Procedures (problematic content): in one US cohort B interview the respondent named the Rothschild and Rockefeller families as in charge of society. The procedure loaded on time, but the agent asked three follow-ups about the claim before moving on. Re-test by Alexandra, Raphael and Adrien (22 Oct meeting), together with letting respondents finish their remark, which needs ethics clearance.
+- One UK cohort B interview: the "Handling Group Claims and Conspiracies" procedure loaded in the Summary step with no trigger. No visible effect.
+- `prompt_grievances_live_v0.1.md` records the August instrument. The live prompt is in ElevenLabs; the patch script backs up each agent's full config before changing it.

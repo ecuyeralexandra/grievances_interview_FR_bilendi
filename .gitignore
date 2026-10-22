@@ -13,3 +13,5 @@ agent_dump.json
 conv_dump.json
 workflow_patch.json
 charlie_agent.json
+# agent config backups written by scripts/patch_agents_*.py
+agent_backups/
