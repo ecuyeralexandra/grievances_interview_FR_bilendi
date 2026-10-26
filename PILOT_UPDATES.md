@@ -42,3 +42,57 @@ From the cohort A and B transcripts. Each edit rewords an existing line; no new 
 - Procedures (problematic content): in one US cohort B interview the respondent named the Rothschild and Rockefeller families as in charge of society. The procedure loaded on time, but the agent asked three follow-ups about the claim before moving on. Re-test by Alexandra, Raphael and Adrien (22 Oct meeting), together with letting respondents finish their remark, which needs ethics clearance.
 - One UK cohort B interview: the "Handling Group Claims and Conspiracies" procedure loaded in the Summary step with no trigger. No visible effect.
 - `prompt_grievances_live_v0.1.md` records the August instrument. The live prompt is in ElevenLabs; the patch script backs up each agent's full config before changing it.
+
+# Election-season pilot (27 Oct to ~9 Nov 2026): changes prepared 26 Oct
+
+The US midterms are on 3 November; the UK sample is the control. Both agents
+must stay frozen from the first interview to the last: any fix becomes a new,
+documented cohort.
+
+## Agent edits: `scripts/patch_agents_2026-10-26.py`
+
+Preview by default; `--apply` backs up each agent to `agent_backups/` first.
+After it runs, the UK and US prompts differ in the locale line, the helpline
+numbers, and the UK's "ceiling, not a target" and "Know when to stop" lines.
+Those two were removed from both agents on 19 Oct and came back on the UK only
+with the 23 Oct push; they are left out of these edits for now (Adrien, 26 Oct).
+
+Pushes since 21 Oct, by the JaravelteamLSE account, kept by the script:
+23 Oct, banana edge removed on the UK, the Say node waits for the closing line
+to finish on both, and the UK lost the 21 Oct "Goodbye!" (restored below);
+26 Oct 12:42 UTC, Summary Finished condition on both: a rating given after a
+corrected, revised summary counts.
+
+| Change | Why | Agents |
+|---|---|---|
+| The four 22 Oct edits: 2 to 4 follow-ups per issue in Part I, one retry after a non-answer, 1 to 2 follow-ups per issue in Part II, Summary's first reply is the summary | See "Agent edits of 22 Oct (cohort C)" above | both |
+| "Name no party or politician" moved from Part II to the general instructions, and extended to parties the respondent named | One October US interview: three agent questions about "Republican leadership" | both |
+| New line: explore an election the respondent raises like any other issue; never ask how they vote or who will win; doubts about the count get "what makes you see it that way", never "how sure are you" | No rule for election talk; one October probe challenged an integrity worry | both |
+| New line: opinion, voting advice or election facts get "I am not here to take a position, I am interested in your perspective." and no facts | The line existed only inside the procedures | both |
+| Interview node: "Looking ahead to the next few months, how do you expect these issues to change, if at all?", once, before closing Part II | A forward-looking outcome that names no election, so it reads the same in the UK | both |
+| A US locale line, the UK end-call line and the built-in end_call tool copied to the US | The end-call line differed and the US had no end_call tool, so a US/UK difference could come from the set-up | US |
+| Say line ends "Goodbye!" again | The app tells participants to wait for "goodbye"; lost in the 23 Oct push | UK |
+| "banana" test edge removed | Still live on 26 Oct | US |
+| Data fields election_mentioned, politicians_named, election_integrity_claim, expects_change; criterion neutrality_kept | Compare before, during and after 3 Nov without hand-coding every transcript; check against hand coding on the first 30 | both |
+| Optional `--integrity-not-conspiracy`: doubts about the count do not start the Group Claims procedure unless a named group is said to control the result | Doubts come from both sides, and the procedure stops the probing. Decision for Xavier and ethics | both, if chosen |
+
+The script also carries the 22 Oct follow-up edits (cohort C table above),
+which were never applied: on 26 Oct both agents still had the old lines. So the
+election-season pilot runs on the cohort C wording plus the edits above, and
+cohort C never ran on its own. Do not also run `patch_agents_2026-10-22.py`.
+
+## Questionnaire (after the interview, all optional, all with "Prefer not to say")
+
+| Item | UK | US | Placement |
+|---|---|---|---|
+| National economy over the past year (5 points) | yes | yes | before the vote questions |
+| Interest in politics (4 points) | yes | yes | before the vote questions |
+| 2026 midterm turnout, then House vote or vote intention by party | – | yes | after the 2024 vote |
+| Party identification (ANES 7 points) | – | yes | after the vote questions |
+| Confidence that midterm votes are counted accurately | – | yes | after the vote questions |
+| Difference the midterm results will make to the issues raised | – | yes | after the vote questions |
+
+New demographics keys: economy, political_interest (both); midterm_phase,
+midterm_turnout, midterm_house_kind, midterm_house_order, midterm_house,
+party_id, count_confidence, election_difference (US). The US consent bullet
+now names the 2026 vote. All of it needs the ethics amendment before launch.

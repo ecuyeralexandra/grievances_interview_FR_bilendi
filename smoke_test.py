@@ -138,6 +138,72 @@ def run():
     firsts = {o[0] for o in orders}
     check("candidates actually shuffled across sessions",
           firsts >= {"Donald Trump (Republican)", "Kamala Harris (Democrat)"})
+
+    # --- 2026 midterms: turnout, then House vote or intention -------------
+    from datetime import datetime, timezone
+    utc = timezone.utc
+    check("pre before Election Day",
+          config.midterm_phase(datetime(2026, 10, 27, 12, tzinfo=utc)) == "pre")
+    check("still pre on Election Day evening, polls open in the west",
+          config.midterm_phase(datetime(2026, 11, 4, 5, 59, tzinfo=utc)) == "pre")
+    check("post once the last polls have closed",
+          config.midterm_phase(datetime(2026, 11, 4, 6, 0, tzinfo=utc)) == "post")
+    pre = config.midterm_turnout_options("pre")
+    post = config.midterm_turnout_options("post")
+    check("plan-to-vote offered before the polls close",
+          config.MIDTERM_PLANS in pre)
+    check("plan-to-vote gone after the polls close",
+          config.MIDTERM_PLANS not in post)
+    for name, opts in (("pre", pre), ("post", post)):
+        check(f"{name} turnout offers voted, not eligible and an opt-out",
+              {config.MIDTERM_VOTED, "I am not eligible to vote",
+               "Prefer not to say"} <= set(opts))
+        check(f"{name} turnout has no duplicates", len(opts) == len(set(opts)))
+        check(f"{name} turnout puts the opt-out last",
+              opts[-1] == "Prefer not to say")
+    check("voted opens the House vote",
+          config.midterm_house_kind(config.MIDTERM_VOTED) == "vote")
+    check("plans to vote opens the House intention",
+          config.midterm_house_kind(config.MIDTERM_PLANS) == "intention")
+    for t in ("No, and I do not plan to vote", "No, I did not vote",
+              "I am not eligible to vote", "Prefer not to say", None):
+        check(f"{t!r} opens no House question",
+              config.midterm_house_kind(t) == "")
+    for kind, tail in (("vote", config.MIDTERM_HOUSE_VOTE_TAIL),
+                       ("intention", config.MIDTERM_HOUSE_INTENT_TAIL)):
+        hs = [config.midterm_house_order(f"s{i}", kind) for i in range(200)]
+        check(f"House {kind}: both major parties, then the fixed tail",
+              all(sorted(h[:2]) == sorted(config.MIDTERM_HOUSE_PARTIES)
+                  and h[2:] == tail for h in hs))
+        check(f"House {kind}: party order actually shuffled",
+              {h[0] for h in hs} == set(config.MIDTERM_HOUSE_PARTIES))
+        check(f"House {kind}: opt-out last", hs[0][-1] == "Prefer not to say")
+        check(f"House {kind}: catch-all for third parties and independents",
+              config.MIDTERM_HOUSE_OTHER in hs[0])
+        check(f"House {kind}: same seed gives the same order",
+              config.midterm_house_order("abc", kind)
+              == config.midterm_house_order("abc", kind))
+    check("House vote lets a voter skip the House race",
+          "I did not vote in the House race" in config.MIDTERM_HOUSE_VOTE_TAIL)
+    check("House intention allows undecided",
+          "I have not decided yet" in config.MIDTERM_HOUSE_INTENT_TAIL)
+    # --- election-season attitudes ----------------------------------------
+    for name in ("ECONOMY", "INTEREST", "PARTY_ID", "COUNT", "DIFFERENCE"):
+        opts = getattr(config, f"ATT_{name}")
+        check(f"{name.lower()}: question text set",
+              getattr(config, f"ATT_{name}_Q").endswith("?"))
+        check(f"{name.lower()}: opt-out last", opts[-1] == "Prefer not to say")
+        check(f"{name.lower()}: no duplicates", len(opts) == len(set(opts)))
+    check("party ID is the 7-point scale plus something else and opt-out",
+          len(config.ATT_PARTY_ID) == 9
+          and config.ATT_PARTY_ID[0] == "Strong Democrat"
+          and config.ATT_PARTY_ID[6] == "Strong Republican")
+    check("economy scale is symmetric around 'about the same'",
+          config.ATT_ECONOMY[2] == "Stayed about the same")
+
+    check("House non-answers cover both tails",
+          (set(config.MIDTERM_HOUSE_VOTE_TAIL + config.MIDTERM_HOUSE_INTENT_TAIL)
+           - {config.MIDTERM_HOUSE_OTHER}) == config.MIDTERM_HOUSE_NON_ANSWERS)
     check("candidate listed first shows up first roughly 1 time in 5",
           20 <= sum(o[0] == ballot[0] for o in orders) <= 70)
     # occupational battery is gone with the pre-interview page

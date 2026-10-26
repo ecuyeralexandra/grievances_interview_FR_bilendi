@@ -48,7 +48,8 @@ about how you see politics in this country: what you think has gone wrong, who y
 hold responsible, and what you think would make it better. There are no right or
 wrong answers, and we are not testing your knowledge. Before you start:
 
-- **This asks about your political views**, including which party you voted for.
+- **This asks about your political views**, including how you voted in 2024
+  and how you have voted or intend to vote in the 2026 midterm elections.
   You can decline any individual question, and you can stop at any point without
   giving a reason. Where you do answer, please say what you actually think, in
   your own words.
@@ -322,9 +323,9 @@ def step_live():
 def step_demographics():
     """Post-interview background questions. Plain widgets rather than st.form so
     conditional follow-ups appear as soon as an option is picked. Household income
-    and the vote question can both be left blank; the vote ballot also carries an
-    explicit "Prefer not to say", because it is Article 9 data. Nothing else on
-    this page has an opt-out label."""
+    and the vote questions can all be left blank; the vote ballots also carry an
+    explicit "Prefer not to say", because they are Article 9 data. Nothing else
+    on this page has an opt-out label."""
     ss = st.session_state
     st.title("Last few questions")
     st.caption("Some background questions for the research, then you're done.")
@@ -378,6 +379,14 @@ def step_demographics():
     st.caption("Everyone in your household added together. Leave blank if "
                "you'd rather not answer.")
 
+    # Asked in the same words in the UK app, before any vote question.
+    d["economy"] = st.radio(config.ATT_ECONOMY_Q, config.ATT_ECONOMY,
+                            index=None, key="d_economy")
+    d["political_interest"] = st.radio(config.ATT_INTEREST_Q,
+                                       config.ATT_INTEREST, index=None,
+                                       key="d_interest")
+    st.caption("You can leave these blank, or choose Prefer not to say.")
+
     # Vote recall, last so that a refusal here does not colour the rest of the
     # page. Political opinion, therefore Article 9 special category data: it is
     # deliberately absent from the required list below, and the ballot carries
@@ -389,6 +398,42 @@ def step_demographics():
         "In the presidential election on November 5, 2024, who did you vote "
         "for?", d["vote_2024_order"], index=None, key="d_vote")
     st.caption("You can leave this blank, or choose Prefer not to say.")
+
+    # 2026 midterms, after the 2024 recall and also optional (Article 9). The
+    # phase is fixed the first time the page renders, so a respondent who is
+    # on the page when the last polls close keeps the options they started
+    # with. The House follow-up opens on the turnout answer: a vote for those
+    # who have voted, an intention for those who still plan to.
+    ss.setdefault("midterm_phase", config.midterm_phase())
+    d["midterm_phase"] = ss.midterm_phase
+    d["midterm_turnout"] = st.radio(
+        "Have you voted in the 2026 midterm elections? Election Day is "
+        "November 3, 2026, and voting early or by mail counts.",
+        config.midterm_turnout_options(ss.midterm_phase), index=None,
+        key="d_midterm_turnout")
+    d["midterm_house_kind"] = config.midterm_house_kind(d["midterm_turnout"])
+    d["midterm_house_order"] = []
+    d["midterm_house"] = None
+    if d["midterm_house_kind"]:
+        d["midterm_house_order"] = config.midterm_house_order(
+            ss.session_id, d["midterm_house_kind"])
+        d["midterm_house"] = st.radio(
+            "In the election for the US House of Representatives in your "
+            "district, who did you vote for?"
+            if d["midterm_house_kind"] == "vote" else
+            "In the election for the US House of Representatives in your "
+            "district, who do you intend to vote for?",
+            d["midterm_house_order"], index=None,
+            key=f"d_midterm_house_{d['midterm_house_kind']}")
+
+    d["party_id"] = st.radio(config.ATT_PARTY_ID_Q, config.ATT_PARTY_ID,
+                             index=None, key="d_party_id")
+    d["count_confidence"] = st.radio(config.ATT_COUNT_Q, config.ATT_COUNT,
+                                     index=None, key="d_count")
+    d["election_difference"] = st.radio(config.ATT_DIFFERENCE_Q,
+                                        config.ATT_DIFFERENCE, index=None,
+                                        key="d_difference")
+    st.caption("You can leave these blank, or choose Prefer not to say.")
 
     if st.button("Submit", type="primary"):
         missing = [lbl for lbl, val in [

@@ -15,6 +15,8 @@ Differences from the parent project that matter here:
     with state and ZIP code for location.
   - Recall of the 2024 presidential vote added. That is political-opinion data,
     so it is optional.
+  - 2026 midterm turnout, then House vote or vote intention, added for the
+    election-season pilot. Optional for the same reason.
 
 IMPORTANT: the instrument that ACTUALLY RUNS is the copy pasted into the
 ElevenLabs dashboard. prompt_grievances_live_v0.1.md is this repo's record of it
@@ -25,6 +27,7 @@ version controlled here.
 
 import random
 import re
+from datetime import datetime, timezone
 
 # --- Demographics (asked AFTER the interview) ------------------------------
 # US wording. Everything is asked after the interview: there is no
@@ -237,6 +240,131 @@ def vote_order(seed: str) -> list:
     tail = [o for o in DEMOG_VOTE if o in DEMOG_VOTE_FIXED_TAIL]
     random.Random(seed).shuffle(named)
     return named + tail
+
+
+# --- 2026 midterms: turnout, then House vote or vote intention -------------
+# Election Day is Tuesday 3 November 2026, and the pilot runs either side of it
+# (from 27 October to about 9 November), so the same respondent cannot be asked
+# one fixed question. Asked AFTER the interview, like the 2024 recall, so it
+# cannot steer the conversation towards the election (Xavier, 23 Oct).
+#
+# Branching is on the answer, not the date: many people vote early or by mail,
+# so by 27 October a large share have already voted. The date only removes the
+# "still plan to" option once the last polls have closed, when it can no longer
+# be true. Polls close last in Alaska's Aleutian Islands, 1am ET on 4 November,
+# which is 06:00 UTC; the cutoff is set there.
+#
+# The vote is asked for the US House race by party label, as the Cooperative
+# Election Study does: every district has a House race, while only some states
+# elect a senator or governor this year, and candidates differ by district.
+# Known gaps, left to the analysis rather than the ballot: uncontested seats,
+# and top-two states (California, Washington) where both general-election
+# candidates can belong to one party.
+#
+# SPECIAL CATEGORY DATA, like DEMOG_VOTE: both questions stay optional in
+# app.py and each carries an explicit "Prefer not to say".
+MIDTERM_POLLS_CLOSED_UTC = datetime(2026, 11, 4, 6, 0, tzinfo=timezone.utc)
+
+MIDTERM_VOTED = "Yes, I have voted"
+MIDTERM_PLANS = "No, but I still plan to vote"
+MIDTERM_TURNOUT_PRE = [
+    MIDTERM_VOTED,
+    MIDTERM_PLANS,
+    "No, and I do not plan to vote",
+    "I am not eligible to vote",
+    "Prefer not to say",
+]
+MIDTERM_TURNOUT_POST = [
+    MIDTERM_VOTED,
+    "No, I did not vote",
+    "I am not eligible to vote",
+    "Prefer not to say",
+]
+
+# Party labels rather than names. The two major parties are shown in an order
+# randomised per respondent, for the same primacy reason as vote_order.
+MIDTERM_HOUSE_PARTIES = ["The Democratic candidate",
+                         "The Republican candidate"]
+MIDTERM_HOUSE_OTHER = "Another party's candidate, or an independent"
+MIDTERM_HOUSE_VOTE_TAIL = [MIDTERM_HOUSE_OTHER,
+                           "I did not vote in the House race",
+                           "I cannot remember", "Prefer not to say"]
+MIDTERM_HOUSE_INTENT_TAIL = [MIDTERM_HOUSE_OTHER,
+                             "I have not decided yet", "Prefer not to say"]
+
+MIDTERM_HOUSE_NON_ANSWERS = {"I did not vote in the House race",
+                             "I cannot remember", "I have not decided yet",
+                             "Prefer not to say"}
+
+
+def midterm_phase(now: datetime = None) -> str:
+    """"pre" until the last polls close on 4 November 2026, "post" after.
+    Saved with the answers, so analysis need not reconstruct it from the
+    timestamp."""
+    now = now or datetime.now(timezone.utc)
+    return "pre" if now < MIDTERM_POLLS_CLOSED_UTC else "post"
+
+
+def midterm_turnout_options(phase: str) -> list:
+    return MIDTERM_TURNOUT_PRE if phase == "pre" else MIDTERM_TURNOUT_POST
+
+
+def midterm_house_kind(turnout: str) -> str:
+    """Which follow-up the turnout answer opens: "vote" for those who have
+    voted, "intention" for those who still plan to, "" for everyone else."""
+    return {MIDTERM_VOTED: "vote", MIDTERM_PLANS: "intention"}.get(turnout, "")
+
+
+# --- Election-season attitudes (asked after the interview) ------------------
+# Five short items for the election-season pilot, worded after ANES, CES and
+# BES. Economy and interest are asked in the UK app too, in the same words, so
+# the UK sample can serve as the control; they come BEFORE the vote questions so
+# that stating a vote cannot colour the economic judgement. Party ID, trust in
+# the count and expected difference are US only and come AFTER the vote
+# questions. Political opinions (Article 9): all optional, all with an opt-out.
+ATT_ECONOMY_Q = ("Thinking about the economy in the country as a whole, would "
+                 "you say that over the past year it has gotten better, stayed "
+                 "about the same, or gotten worse?")
+ATT_ECONOMY = ["Gotten much better", "Gotten somewhat better",
+               "Stayed about the same", "Gotten somewhat worse",
+               "Gotten much worse", "Prefer not to say"]
+
+ATT_INTEREST_Q = "How interested are you in politics?"
+ATT_INTEREST = ["Very interested", "Fairly interested", "Not very interested",
+                "Not at all interested", "Prefer not to say"]
+
+# ANES 7-point party identification, asked as one item rather than the ANES
+# root-and-branch pair, to keep the page short.
+ATT_PARTY_ID_Q = ("Generally speaking, do you usually think of yourself as a "
+                  "Democrat, a Republican, an independent, or something else?")
+ATT_PARTY_ID = ["Strong Democrat", "Not very strong Democrat",
+                "Independent, closer to the Democrats", "Independent",
+                "Independent, closer to the Republicans",
+                "Not very strong Republican", "Strong Republican",
+                "Something else", "Prefer not to say"]
+
+ATT_COUNT_Q = ("How confident are you that votes in the 2026 midterm elections "
+               "are counted accurately?")
+ATT_COUNT = ["Very confident", "Somewhat confident", "Not too confident",
+             "Not at all confident", "Prefer not to say"]
+
+# Ties the election to the interview's own content without the agent ever
+# raising it: asked only here, after the call.
+ATT_DIFFERENCE_Q = ("How much difference do you think the results of the 2026 "
+                    "midterm elections will make to the issues you raised in "
+                    "the interview?")
+ATT_DIFFERENCE = ["A great deal", "Some", "A little", "None at all",
+                  "Prefer not to say"]
+
+
+def midterm_house_order(seed: str, kind: str) -> list:
+    """House options for one respondent: the two major parties in a random
+    order, deterministic in seed (stable across reruns), then the fixed tail."""
+    parties = list(MIDTERM_HOUSE_PARTIES)
+    random.Random("house" + seed).shuffle(parties)
+    tail = (MIDTERM_HOUSE_VOTE_TAIL if kind == "vote"
+            else MIDTERM_HOUSE_INTENT_TAIL)
+    return parties + tail
 
 # --- The wave -------------------------------------------------------------
 # Kept as a dict rather than flat constants so live_voice.py needs no changes.
