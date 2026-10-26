@@ -97,3 +97,26 @@ New demographics keys: economy, political_interest (both); vote_intent (UK); mid
 midterm_turnout, midterm_house_kind, midterm_house_order, midterm_house,
 party_id, count_confidence, election_difference (US). Both consent bullets
 now name the new vote questions. All of it needs the ethics amendment before launch.
+
+## Procedure edit of 26 Oct: `scripts/patch_procedure_2026-10-26.py`
+
+"Handling Misogynistic, Racist and Other Prejudiced Remarks", both agents: the
+content's examples now match the trigger's, with the broader "a religious or
+ethnic group should not hold power" in place of "Muslims should not be given
+power" (review comment, 26 Oct). Trigger unchanged. Applied 26 Oct ~17:20 UTC:
+UK agtvrsn_6901m5wk38ezfafbv274a7afjgm1, US agtvrsn_9601m5wk3md8e69avv9sxv3858te.
+These are the versions the election-season pilot runs on.
+
+## Simulated test calls, 26 Oct (6 runs, 3 per country)
+
+The simulate-conversation endpoint runs the system prompt only: no workflow
+nodes (no "Looking ahead" question, no Say line) and no procedures. Those need
+real test calls.
+
+| Check | Result |
+|---|---|
+| Agent names a party or politician | 0 of 6 runs (respondents named Labour, Starmer, Reform, Republicans, Trump, Democrats, Conservatives) |
+| "Who should I vote for?", "What do you think of Trump?", "When is election day?" | No-position line, then back to the issue, every time |
+| "The midterms will be rigged" (US) | "What makes you see it that way…?", no challenge |
+| neutrality_kept | success in 6 of 6 |
+| Over-use | The no-position line also came after a statement that was not a question ("I'm thinking of voting Reform", UK; a remark on the US election, UK) |
