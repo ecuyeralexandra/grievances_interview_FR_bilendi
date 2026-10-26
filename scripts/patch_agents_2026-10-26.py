@@ -158,6 +158,11 @@ def call(key, agent_id, body=None):
         return json.loads(resp.read())
 
 
+def _procs(cfg):
+    return json.dumps({pid: {k: v for k, v in p.items() if k != "version_id"}
+                       for pid, p in (cfg.get("procedures") or {}).items()}, sort_keys=True)
+
+
 def _once(text, old, new, what):
     if text.count(old) != 1:
         raise SystemExit(f"{what}: anchor not found exactly once (agent edited since 26 Oct?): {old[:70]!r}")
@@ -268,8 +273,8 @@ def main():
             "data fields live": set(DATA_FIELDS) <= set(after["platform_settings"].get("data_collection") or {}),
             "neutrality_kept live": any(c.get("id") == "neutrality_kept"
                                         for c in after["platform_settings"]["evaluation"]["criteria"]),
-            "procedures unchanged": json.dumps(after.get("procedures"), sort_keys=True)
-                                    == json.dumps(cfg.get("procedures"), sort_keys=True),
+            # Every agent version gives each procedure a new version_id, so compare the rest.
+            "procedures unchanged": _procs(after) == _procs(cfg),
             "other settings unchanged": json.dumps({k: v for k, v in after["conversation_config"].items() if k != "agent"}, sort_keys=True)
                                         == json.dumps({k: v for k, v in cfg["conversation_config"].items() if k != "agent"}, sort_keys=True),
         }

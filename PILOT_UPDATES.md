@@ -87,12 +87,13 @@ cohort C never ran on its own. Do not also run `patch_agents_2026-10-22.py`.
 |---|---|---|---|
 | National economy over the past year (5 points) | yes | yes | before the vote questions |
 | Interest in politics (4 points) | yes | yes | before the vote questions |
+| Voting intention at a general election in the next 6 months (2024 party list, GB or NI) | yes | – | after the 2024 vote |
 | 2026 midterm turnout, then House vote or vote intention by party | – | yes | after the 2024 vote |
 | Party identification (ANES 7 points) | – | yes | after the vote questions |
 | Confidence that midterm votes are counted accurately | – | yes | after the vote questions |
 | Difference the midterm results will make to the issues raised | – | yes | after the vote questions |
 
-New demographics keys: economy, political_interest (both); midterm_phase,
+New demographics keys: economy, political_interest (both); vote_intent (UK); midterm_phase,
 midterm_turnout, midterm_house_kind, midterm_house_order, midterm_house,
-party_id, count_confidence, election_difference (US). The US consent bullet
-now names the 2026 vote. All of it needs the ethics amendment before launch.
+party_id, count_confidence, election_difference (US). Both consent bullets
+now name the new vote questions. All of it needs the ethics amendment before launch.
