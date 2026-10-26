@@ -43,11 +43,37 @@ From the cohort A and B transcripts. Each edit rewords an existing line; no new 
 - One UK cohort B interview: the "Handling Group Claims and Conspiracies" procedure loaded in the Summary step with no trigger. No visible effect.
 - `prompt_grievances_live_v0.1.md` records the August instrument. The live prompt is in ElevenLabs; the patch script backs up each agent's full config before changing it.
 
-# Election-season pilot (27 Oct to ~9 Nov 2026): changes prepared 26 Oct
+# Election-season pilot (from Wed 28 Oct to ~11 Nov 2026): changes prepared 26 Oct
 
 The US midterms are on 3 November; the UK sample is the control. Both agents
 must stay frozen from the first interview to the last: any fix becomes a new,
 documented cohort.
+
+## Fielding (Xavier, 26 Oct)
+
+| | US | UK |
+|---|---|---|
+| Sample | 300, Prolific representative sample | 300, Prolific representative sample |
+| Prolific quota option | "Political Affiliation & Ethnicity": sex, age, ethnicity (simplified US Census), political affiliation | sex, age, political affiliation |
+| Prolific study | 6adf7c1fa267440c1f53ed95 (study type fixed via API 26 Oct, was age/sex/ethnicity) | 6adf8322262ac7dbf03706e3 (fixed 26 Oct, was age/sex/region) |
+| Daily batch | Pause the study once about 20 have completed; resume the next day at 14:00 London. One-off test on Tue 27 Oct: 10 per study; 20 a day from Wed 28 Oct. Automated by `scripts/prolific_drip.py` in the UK repo, for both studies (launchd, every 10 min, on Adrien's Mac) | same |
+| Start | Wednesday 28 Oct, if the IRB form (submitted 26 Oct evening) is cleared | same |
+| End | about 15 days at 20 a day, so around 11 Nov | same |
+
+Prolific guarantees representativeness only for the full 300, not for each
+day's batch. Daily batches spread the sample over the days of the week and
+across 3 November, so the analysis can compare before and after election day.
+Each day's composition will differ, with no expected systematic bias, so
+before/after and day comparisons control for the demographics in the app and
+the Prolific export (UK app: gender, year of birth, region, education, income,
+2024 vote; Prolific: sex, age, ethnicity, political affiliation).
+
+The vote questions stay in the questionnaire after the interview, as multiple
+choice, never in the interview itself (Xavier, 26 Oct, and already the case):
+the UK asks the 2024 vote then "If there were a general election in the next 6
+months, which party would you vote for?"; the US asks midterm turnout, then
+whom they voted for or intend to vote for in the House. The agent's neutrality
+line forbids asking how anyone votes or will vote.
 
 ## Agent edits: `scripts/patch_agents_2026-10-26.py`
 
