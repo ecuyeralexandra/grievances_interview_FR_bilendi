@@ -53,12 +53,15 @@ wrong answers, and we are not testing your knowledge. Before you start:
   You can decline any individual question, and you can stop at any point without
   giving a reason. Where you do answer, please say what you actually think, in
   your own words.
+- Your participation is voluntary, and you have the freedom to withdraw at any
+  time by exiting the platform. If you do not feel comfortable discussing topics
+  related to your views of your country, please decline participating in the study.
 - The conversation is run using AI services from ElevenLabs, which handles the
-  speech, and Anthropic, whose Claude model conducts the interview. They process
-  the conversation only in order to run it.
+  speech, and Anthropic, whose Claude model conducts the interview.
+- Your answers are fully anonymous and may be accessed by our research team,
+  Anthropic and ElevenLabs.
 - We'll delete the audio recording as soon as we've checked it against the
-  transcript, at the latest by April 2027. After that, only the **anonymised**
-  transcript is kept, seen by the research team alone.
+  transcript, at the latest by April 2027.
 - Your responses are confidential to the research team. Nothing is shared with
   your employer, with any political party or with any part of government. We may
   quote in the published research, but nothing will identify you.
