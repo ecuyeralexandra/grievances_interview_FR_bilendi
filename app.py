@@ -48,23 +48,24 @@ about how you see politics in this country: what you think has gone wrong, who y
 hold responsible, and what you think would make it better. There are no right or
 wrong answers, and we are not testing your knowledge. Before you start:
 
+- Your participation is voluntary, and you are free to withdraw at any time by
+  exiting the platform, without giving a reason. If you do not feel comfortable
+  discussing topics related to your views of your country, please decline to
+  take part.
 - **This asks about your political views**, including how you voted in 2024
   and how you have voted or intend to vote in the 2026 midterm elections.
-  You can decline any individual question, and you can stop at any point without
-  giving a reason. Where you do answer, please say what you actually think, in
-  your own words.
-- Your participation is voluntary, and you have the freedom to withdraw at any
-  time by exiting the platform. If you do not feel comfortable discussing topics
-  related to your views of your country, please decline participating in the study.
+  You can decline any individual question. Where you do answer, please say what
+  you actually think, in your own words.
 - The conversation is run using AI services from ElevenLabs, which handles the
-  speech, and Anthropic, whose Claude model conducts the interview.
-- Your answers are fully anonymous and may be accessed by our research team,
-  Anthropic and ElevenLabs.
-- We'll delete the audio recording as soon as we've checked it against the
-  transcript, at the latest by April 2027.
-- Nothing you say is shared with your employer, with any political party or with
-  any part of government. We may quote in the published research, but nothing
-  will identify you.
+  speech, and Anthropic, whose Claude model conducts the interview. Because the
+  conversation runs through their services, ElevenLabs and Anthropic may have
+  access to it.
+- Apart from that, only our research team can access your answers. We'll delete
+  the audio recording as soon as we've checked it against the transcript, at the
+  latest by April 2027.
+- Nothing is shared with your employer, with any political party or with any
+  part of government. We may quote in the published research, but nothing will
+  identify you.
 """
 
 
