@@ -56,7 +56,7 @@ documented cohort.
 | Sample | 300, Prolific representative sample | 300, Prolific representative sample |
 | Prolific quota option | "Political Affiliation & Ethnicity": sex, age, ethnicity (simplified US Census), political affiliation | sex, age, political affiliation |
 | Prolific study | 6adf7c1fa267440c1f53ed95 (study type fixed via API 26 Oct, was age/sex/ethnicity) | 6adf8322262ac7dbf03706e3 (fixed 26 Oct, was age/sex/region) |
-| Daily batch | Pause the study once about 20 have completed; resume the next day at 14:00 London. One-off test on Tue 27 Oct: 10 per study; 20 a day from Wed 28 Oct. Automated by `scripts/prolific_drip.py` in the UK repo, for both studies (launchd, every 10 min, on Adrien's Mac) | same |
+| Daily batch | Pause the study once about 20 have completed; resume the next day at 14:00 London. One-off test on Tue 27 Oct: 10 per study; 20 a day from Wed 28 Oct. Automated by `scripts/prolific_drip.py` in the UK repo, for both studies (launchd, every minute, on Adrien's Mac) | same |
 | Start | Wednesday 28 Oct, if the IRB form (submitted 26 Oct evening) is cleared | same |
 | End | about 15 days at 20 a day, so around 11 Nov | same |
 
@@ -74,6 +74,29 @@ the UK asks the 2024 vote then "If there were a general election in the next 6
 months, which party would you vote for?"; the US asks midterm turnout, then
 whom they voted for or intend to vote for in the House. The agent's neutrality
 line forbids asking how anyone votes or will vote.
+
+## Automated pipeline (27 Oct)
+
+All on Adrien's Mac, which must stay awake during fieldwork. The scripts live in the UK repo and handle both studies. Logs and state in
+`~/.prolific_drip/`.
+
+| Step | When | How |
+|---|---|---|
+| Pause and restart | every minute | `scripts/prolific_drip.py --apply` (launchd `com.adrien.prolific-drip`): pause at the day's target counting completions and people taking part, restart at 14:00 London what it paused |
+| Approve | every minute | Same script. A submission AWAITING REVIEW is approved only if it carries the study's COMPLETED code **and** the participant's interview reached the End node (`verify.find_interview`, the app's own check). Anything else is held for Adrien with the reason logged (Adrien, 27 Oct) |
+| Demographic export | nightly | `prolific_drip.py --export "Election season"`, via the Prolific API, into the wave's `Raw/Prolific` |
+| Analysis | once a day: when both studies are paused with nobody taking part, else 23:00 London | `scripts/nightly_analysis.sh` (launchd `com.adrien.grievances-nightly`) runs `/grievances-analysis` headless in unattended mode: codes new transcripts, writes the local report, updates the live results doc |
+| Live results | nightly | Claude Doc https://claude.ai/artifact/GbzQBDFNmrPHNrhCsNXM7J, aggregates only: no quotes, transcripts or participant ids |
+
+launchd runs copies of the scripts (and of `verify.py` and the ElevenLabs key)
+in `~/.prolific_drip/`, because macOS stops background jobs from reading
+Dropbox. The nightly analysis writes to Dropbox, so it needs Full Disk Access
+for `/bin/bash`. After editing a script here, copy it there again.
+
+Agent version check, 27 Oct: the live US agent is agtvrsn_6901m5wnbk8kfzba5j22m1cf1sev,
+not agtvrsn_9601m5wk3md8e69avv9sxv3858te. On 26 Oct at 17:49-17:50 UTC the
+JaravelteamLSE account removed the "never name a party or politician" line and
+restored it 33 s later; the prompt and config are identical to the frozen version.
 
 ## Agent edits: `scripts/patch_agents_2026-10-26.py`
 
