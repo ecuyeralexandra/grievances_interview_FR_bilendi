@@ -62,9 +62,9 @@ wrong answers, and we are not testing your knowledge. Before you start:
   Anthropic and ElevenLabs.
 - We'll delete the audio recording as soon as we've checked it against the
   transcript, at the latest by April 2027.
-- Your responses are confidential to the research team. Nothing is shared with
-  your employer, with any political party or with any part of government. We may
-  quote in the published research, but nothing will identify you.
+- Nothing you say is shared with your employer, with any political party or with
+  any part of government. We may quote in the published research, but nothing
+  will identify you.
 """
 
 

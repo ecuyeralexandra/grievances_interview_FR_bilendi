@@ -98,6 +98,23 @@ not agtvrsn_9601m5wk3md8e69avv9sxv3858te. On 26 Oct at 17:49-17:50 UTC the
 JaravelteamLSE account removed the "never name a party or politician" line and
 restored it 33 s later; the prompt and config are identical to the frozen version.
 
+## Consent and opening line, 27 Oct (Xavier, for the IRB)
+
+| Change | Where | Commit or agent version |
+|---|---|---|
+| Added: participation is voluntary, withdraw at any time by leaving the platform, or decline if uncomfortable discussing views of the country | consent form, both apps | UK 4a2fec8, US b425ffa |
+| Added: answers "may be accessed by our research team, Anthropic and ElevenLabs" | consent form, both apps | same |
+| Removed: "only the anonymised transcript is kept"; "They process the conversation only in order to run it"; "Your responses are confidential to the research team" | consent form, both apps | same, and the commit after it |
+| Opening line drops "kept confidential to the research team", to match the consent form | both agents, `scripts/patch_first_message_2026-10-27.py` | UK agtvrsn_5501m5yvyvzxfmra2f40yzgpft4t, US agtvrsn_9401m5yvz2vge4srha1t1k01w22r |
+
+These two versions are the ones the election-season pilot runs on; nothing
+else in the agents changed (checked against the full config).
+
+Audio: both agents keep recordings and transcripts with no expiry
+(`retention_days` -1, `delete_audio` false). The consent form promises the
+audio is deleted by April 2027, so it will be deleted by hand (Adrien, 27 Oct):
+transcripts stay, audio goes, at the latest 30 April 2027.
+
 ## Agent edits: `scripts/patch_agents_2026-10-26.py`
 
 Preview by default; `--apply` backs up each agent to `agent_backups/` first.
