@@ -59,7 +59,7 @@ def _dynamic_variables(wave, mcq, prolific_pid=""):
     }
 
 
-def render_widget(agent_id, wave, mcq, prolific_pid="", height=220):
+def render_widget(agent_id, wave, mcq, prolific_pid="", height=420):
     """Embed the ElevenLabs Convai widget for a live, interruptible conversation.
 
     height is the iframe, and the widget is a floating card anchored to its
