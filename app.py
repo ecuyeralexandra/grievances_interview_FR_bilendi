@@ -1,4 +1,4 @@
-"""Grievances interview app, voice only.
+"""Grievances interview app, voice only. FRENCH version (participants see French).
 
 Single path: passcode gate -> consent -> live voice interview (ElevenLabs agent,
 Claude behind it) -> demographics -> thank you.
@@ -25,47 +25,56 @@ import verify
 from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
                      elevenlabs_api_key, passcode)
 
-# Saved in every session record. v0.2 is the first build with US demographics:
-# records stamped v0.1 carry the UK version, even from the September US pilot.
-APP_VERSION = "v0.2-grievances-us"
+# Saved in every session record. v0.3 is the first French build: it asks
+# French demographics and vote recall (see config.py), and saves them under
+# renamed keys. Records stamped v0.2 are the US version, v0.1 the UK version.
+APP_VERSION = "v0.3-grievances-fr"
 
 
 # --- consent --------------------------------------------------------------
-# TWO ITEMS STILL NEED SIGN-OFF BEFORE FIELDING:
+# THREE ITEMS STILL NEED SIGN-OFF BEFORE FIELDING:
 #   1. The retention date below is inherited from the parent study and has NOT
 #      been checked against the ElevenLabs workspace retention setting. Fix the
 #      setting or fix this sentence, not one without the other.
 #   2. This study records political opinions and vote choice, which are special
-#      category data under UK GDPR Article 9 and need an Article 9 condition,
-#      normally explicit consent plus a research purpose. The wording below is
-#      drafted for that, but it needs Xavier's and LSE ethics' approval before a
-#      real participant sees it. The parent study's approval does not cover it.
+#      category data under Article 9 of the GDPR (UK and EU) and need an
+#      Article 9 condition, normally explicit consent plus a research purpose.
+#      The wording below is drafted for that, but it needs Xavier's and LSE
+#      ethics' approval before a real participant sees it. The parent study's
+#      approval does not cover it, and neither does the US version's.
+#   3. This is a French translation of the English consent text, not a legal
+#      review. Participants in France may be owed information the English text
+#      does not give (their data rights, who the controller is, transfers to
+#      ElevenLabs and Anthropic outside the EU). Have the ethics office check
+#      the French wording.
 # The agent also states the recording and confidentiality points aloud in its
 # first message, so the two must be kept in step.
 CONSENT = """
-Thanks for taking part. This is a short spoken conversation with an AI interviewer
-about how you see politics in this country: what you think has gone wrong, who you
-hold responsible, and what you think would make it better. There are no right or
-wrong answers, and we are not testing your knowledge. Before you start:
+Merci de participer. Il s'agit d'une courte conversation orale avec un
+intervieweur IA sur la façon dont vous voyez la politique en France : ce qui,
+selon vous, ne va pas, qui vous tenez pour responsable et ce qui, selon vous,
+permettrait d'améliorer les choses. Il n'y a ni bonnes ni mauvaises réponses, et
+nous ne testons pas vos connaissances. Avant de commencer :
 
-- Your participation is voluntary, and you are free to withdraw at any time by
-  exiting the platform, without giving a reason. If you do not feel comfortable
-  discussing topics related to your views of your country, please decline to
-  take part.
-- **This asks about your political views**, including how you voted in 2024
-  and how you have voted or intend to vote in the 2026 midterm elections.
-  You can decline any individual question. Where you do answer, please say what
-  you actually think, in your own words.
-- The conversation is run using AI services from ElevenLabs, which handles the
-  speech, and Anthropic, whose Claude model conducts the interview. Because the
-  conversation runs through their services, ElevenLabs and Anthropic may have
-  access to it.
-- Apart from that, only our research team can access your answers. We'll delete
-  the audio recording as soon as we've checked it against the transcript, at the
-  latest by April 2027.
-- Nothing is shared with your employer, with any political party or with any
-  part of government. We may quote in the published research, but nothing will
-  identify you.
+- Votre participation est volontaire, et vous êtes libre de vous retirer à tout
+  moment en quittant la plateforme, sans avoir à vous justifier. Si vous n'êtes
+  pas à l'aise pour aborder des sujets liés à votre opinion sur votre pays,
+  merci de ne pas participer.
+- **L'étude porte sur vos opinions politiques**, notamment sur la façon dont vous
+  avez voté à l'élection présidentielle de 2022 et aux élections législatives de
+  2024, et sur votre intention de voter à l'élection présidentielle de 2027.
+  Vous pouvez refuser de répondre à n'importe quelle question. Lorsque vous
+  répondez, dites ce que vous pensez réellement, avec vos propres mots.
+- La conversation est menée à l'aide de services d'IA d'ElevenLabs, qui gère la
+  voix, et d'Anthropic, dont le modèle Claude conduit l'entretien. Comme la
+  conversation passe par leurs services, ElevenLabs et Anthropic peuvent y avoir
+  accès.
+- En dehors de cela, seule notre équipe de recherche peut accéder à vos réponses.
+  Nous supprimerons l'enregistrement audio dès que nous l'aurons comparé à la
+  transcription, et au plus tard en avril 2027.
+- Rien n'est communiqué à votre employeur, à un parti politique ni à aucune
+  instance gouvernementale. Nous pouvons citer des extraits dans la recherche
+  publiée, mais rien ne permettra de vous identifier.
 """
 
 
@@ -149,24 +158,24 @@ def step_gate():
         ss.authed = True
         goto("landing"); st.rerun()
     st.title("💬 " + config.WAVE["page_title"])
-    st.write("Please enter the passcode from the study page.")
+    st.write("Veuillez saisir le code d'accès indiqué sur la page de l'étude.")
     with st.form("passcode_form"):
-        entered = st.text_input("Passcode", type="password")
-        submitted = st.form_submit_button("Enter", type="primary")
+        entered = st.text_input("Code d'accès", type="password")
+        submitted = st.form_submit_button("Valider", type="primary")
     if submitted:
         if entered == pc:
             ss.authed = True
             goto("landing"); st.rerun()
         else:
-            st.error("Incorrect passcode.")
+            st.error("Code d'accès incorrect.")
 
 
 def step_landing():
     st.title("💬 " + config.WAVE["page_title"])
     st.info(config.WAVE["banner"])
     st.markdown(CONSENT)
-    st.caption("By clicking Start, you confirm you're happy to take part on this basis.")
-    if st.button("Start", type="primary"):
+    st.caption("En cliquant sur Commencer, vous confirmez que vous acceptez de participer dans ces conditions.")
+    if st.button("Commencer", type="primary"):
         # Write a record here, not just at the end. In the parent project the
         # pre-interview page produced the first save; without it, a participant
         # who consents and then drops out mid-interview would leave no trace at
@@ -199,21 +208,21 @@ def _finish_gate():
         # deployment error, not a participant error.
         print("FATAL: ELEVENLABS_API_KEY unset, cannot verify interviews",
               flush=True)
-        st.error("Sorry, we can't confirm your interview right now. This is a "
-                 "fault at our end. Please message us on Prolific and we'll "
-                 "sort it out.")
+        st.error("Désolé, nous ne pouvons pas confirmer votre entretien pour "
+                 "le moment. Il s'agit d'un problème de notre côté. Merci de "
+                 "nous écrire sur Prolific, nous réglerons cela.")
         return
 
-    st.warning("Once the interviewer has said goodbye and the call has hung up, "
-               "tap below to continue.")
-    if st.button("✅ I've finished the conversation", type="primary"):
+    st.warning("Une fois que l'intervieweur a dit au revoir et que l'appel est "
+               "terminé, appuyez ci-dessous pour continuer.")
+    if st.button("✅ J'ai terminé la conversation", type="primary"):
         ss.verify_attempts += 1
         # A tap during the agent's last line, or while ElevenLabs is still
         # processing the call, finds no End yet. Keep checking instead of
         # answering "unfinished": on 19 Oct that answer sent finished
         # participants back to the call button (see verify.py).
-        with st.spinner("Confirming your interview, this can take up to a "
-                        "minute..."):
+        with st.spinner("Confirmation de votre entretien en cours, cela peut "
+                        "prendre jusqu'à une minute..."):
             deadline = time.time() + VERIFY_WAIT_SECS
             while True:
                 try:
@@ -247,23 +256,25 @@ def _finish_gate():
             goto("demographics"); st.rerun()
         elif result == "pending":
             ss.verify_detail = f"pending ({evidence})"
-            st.info("Your interview is still being processed. Please wait a "
-                    "moment and tap again. There is no need to call the "
-                    "interviewer again.")
+            st.info("Votre entretien est encore en cours de traitement. "
+                    "Patientez un instant, puis appuyez à nouveau. Il n'est "
+                    "pas nécessaire de rappeler l'intervieweur.")
         elif result == "unfinished":
             ss.verify_detail = f"unfinished ({evidence})"
-            st.error("It looks like the interview stopped before the end. If the "
-                     "interviewer has already said goodbye, please wait a minute "
-                     "and tap again. If your call dropped part-way through, tap "
-                     "the call button to carry on with the interviewer.")
+            st.error("Il semble que l'entretien se soit arrêté avant la fin. Si "
+                     "l'intervieweur a déjà dit au revoir, patientez une minute "
+                     "puis appuyez à nouveau. Si votre appel s'est interrompu en "
+                     "cours de route, appuyez sur le bouton d'appel pour "
+                     "reprendre l'entretien.")
         elif result == "not_found":
             ss.verify_detail = "not_found"
-            st.info("We can't see your interview yet. Please wait a moment and "
-                    "tap again.")
+            st.info("Nous ne voyons pas encore votre entretien. Patientez un "
+                    "instant, puis appuyez à nouveau.")
         else:
             ss.verify_detail = f"error:{evidence}"
             print(f"VERIFY ERROR {ss.get('session_id')}: {evidence}", flush=True)
-            st.info("We couldn't check just now. Please tap again in a moment.")
+            st.info("Nous n'avons pas pu vérifier à l'instant. Veuillez "
+                    "appuyer à nouveau dans un moment.")
         if result != "complete":
             # Record every refused tap, with the reason: on 19 Oct only
             # successes were saved, so why finished participants were refused
@@ -297,28 +308,34 @@ def step_live():
     ss = st.session_state
     agent_id = elevenlabs_agent_id()
     if not agent_id:
-        st.error("Sorry, the interview isn't available right now. This is a fault "
-                 "at our end, not anything you did. Please return the study on "
-                 "Prolific rather than leaving it open, and do message us there "
-                 "if you'd like.")
+        st.error("Désolé, l'entretien n'est pas disponible pour le moment. Il "
+                 "s'agit d'un problème de notre côté, et non de quelque chose "
+                 "que vous auriez fait. Merci de retourner l'étude sur Prolific "
+                 "plutôt que de la laisser ouverte, et n'hésitez pas à nous "
+                 "écrire là-bas si vous le souhaitez.")
         print("FATAL: ELEVENLABS_AGENT_ID is not set", flush=True)
         return
 
     st.caption(config.WAVE["banner"])
-    st.write("**First, check your microphone.** Tap the button below, allow "
-             "microphone access when your browser asks, then say a few words "
-             "and watch the bar move.")
+    st.write("**Vérifiez d'abord votre microphone.** Appuyez sur le bouton "
+             "ci-dessous, autorisez l'accès au microphone lorsque votre "
+             "navigateur vous le demande, puis dites quelques mots et "
+             "observez la barre bouger.")
     mic_check.render()
-    st.caption("Headphones or earphones work best: they stop the interviewer's "
-               "voice being picked up by your own microphone. If you can't get "
-               "your microphone working, please return the study on Prolific "
-               "rather than starting the interview, as there is no way to take "
-               "part by typing.")
+    st.caption("Un casque ou des écouteurs sont préférables : la voix de "
+               "l'intervieweur n'est alors pas captée par votre propre "
+               "microphone. Si vous n'arrivez pas à faire fonctionner votre "
+               "microphone, merci de retourner l'étude sur Prolific plutôt que "
+               "de lancer l'entretien : il n'est pas possible de participer "
+               "par écrit.")
     st.divider()
-    st.write("**Then tap Start below** to begin. Talk naturally, and you can "
-             "interrupt just like a phone call. **When the interviewer says "
-             "goodbye, tap Finish** underneath. The call hangs up by itself "
-             "at the end, so there is no need to press the call button again.")
+    st.write("**Appuyez ensuite sur le bouton de démarrage ci-dessous** pour "
+             "commencer. Parlez naturellement, et vous pouvez interrompre "
+             "l'intervieweur comme lors d'un appel téléphonique. **Lorsque "
+             "l'intervieweur dit au revoir, appuyez sur « J'ai terminé la "
+             "conversation »** en dessous. L'appel se termine tout seul à la "
+             "fin : il n'est pas nécessaire d'appuyer à nouveau sur le bouton "
+             "d'appel.")
     live_voice.render_widget(agent_id, config.WAVE, ss.mcq,
                              ss.get("prolific_pid", ""))
     _finish_gate()
@@ -327,136 +344,125 @@ def step_live():
 def step_demographics():
     """Post-interview background questions. Plain widgets rather than st.form so
     conditional follow-ups appear as soon as an option is picked. Household income
-    and the vote questions can all be left blank; the vote ballots also carry an
-    explicit "Prefer not to say", because they are Article 9 data. Nothing else
-    on this page has an opt-out label."""
+    and the vote and attitude questions can all be left blank; the vote ballots
+    also carry an explicit "Je préfère ne pas répondre", because they are
+    Article 9 data. Nothing else on this page has an opt-out label."""
     ss = st.session_state
-    st.title("Last few questions")
-    st.caption("Some background questions for the research, then you're done.")
+    PH = "Choisissez une option"
+    st.title("Quelques dernières questions")
+    st.caption("Quelques questions de contexte pour la recherche, puis c'est "
+               "terminé.")
 
     d = {}
-    d["year_of_birth"] = st.selectbox("Year of birth", config.DEMOG_YEARS,
-                                      index=None, key="d_yob")
-    d["gender"] = st.radio("Gender", config.DEMOG_GENDER, index=None,
+    d["year_of_birth"] = st.selectbox("Année de naissance", config.DEMOG_YEARS,
+                                      index=None, placeholder=PH, key="d_yob")
+    d["gender"] = st.radio("Genre", config.DEMOG_GENDER, index=None,
                            key="d_gender")
 
-    in_us = st.radio("Do you live in the US?", ["Yes", "No"], index=None,
-                     key="d_in_us")
-    d["in_us"] = in_us
-    d["zip_code"] = ""
-    d["state"] = ""
-    d["country_of_residence"] = "United States" if in_us == "Yes" else ""
-    if in_us == "Yes":
-        d["zip_code"] = st.text_input(
-            "Your 5-digit ZIP code, for example 10001",
-            max_chars=5, key="d_zip").strip()
-        d["state"] = st.selectbox("Which state do you live in?",
-                                  config.US_STATES, index=None,
-                                  key="d_state") or ""
-    elif in_us == "No":
+    in_france = st.radio("Vivez-vous en France (outre-mer compris) ?",
+                         ["Oui", "Non"], index=None, key="d_in_france")
+    d["in_france"] = in_france
+    d["departement"] = ""
+    d["country_of_residence"] = config.FRANCE if in_france == "Oui" else ""
+    if in_france == "Oui":
+        d["departement"] = st.selectbox("Dans quel département vivez-vous ?",
+                                        config.DEPARTEMENTS, index=None,
+                                        placeholder=PH,
+                                        key="d_departement") or ""
+    elif in_france == "Non":
         d["country_of_residence"] = st.selectbox(
-            "Country of residence", config.COUNTRIES, index=None,
+            "Pays de résidence", config.COUNTRIES, index=None, placeholder=PH,
             key="d_country_res") or ""
-    d["state_code"] = config.us_state_code(d["state"])
+    d["departement_code"] = config.departement_code(d["departement"])
     d["country_of_residence_iso"] = config.country_code(d["country_of_residence"])
 
-    d["education"] = st.radio("Highest level of education you have completed",
+    d["education"] = st.radio("Diplôme le plus élevé que vous avez obtenu",
                               config.DEMOG_EDUCATION, index=None, key="d_edu")
 
-    d["marital_status"] = st.radio("Marital status", config.DEMOG_MARITAL,
+    d["marital_status"] = st.radio("Situation familiale", config.DEMOG_MARITAL,
                                    index=None, key="d_marital")
-    d["children"] = st.radio("Children under 18 living in your household",
+    d["children"] = st.radio("Enfants de moins de 18 ans vivant dans votre foyer",
                              config.DEMOG_CHILDREN, index=None,
                              key="d_children")
 
     d["country_of_birth"] = st.selectbox(
-        "Country of birth", config.COUNTRIES, index=None,
+        "Pays de naissance", config.COUNTRIES, index=None, placeholder=PH,
         key="d_country_birth") or ""
+    st.caption("Si vous êtes né(e) en outre-mer, choisissez France.")
     d["country_of_birth_iso"] = config.country_code(d["country_of_birth"])
     # Derived rather than asked, so it stays consistent with the selection above.
-    d["born_us"] = ("Yes" if d["country_of_birth"] == "United States"
-                    else ("No" if d["country_of_birth"] else None))
+    d["born_france"] = ("Oui" if d["country_of_birth"] == config.FRANCE
+                        else ("Non" if d["country_of_birth"] else None))
 
     d["household_income"] = st.radio(
-        "Total household income last year, before taxes",
+        "Revenu mensuel net total de votre foyer, l'an dernier",
         config.DEMOG_INCOME, index=None, format_func=_esc, key="d_income")
-    st.caption("Everyone in your household added together. Leave blank if "
-               "you'd rather not answer.")
+    st.caption("Tous les revenus des personnes de votre foyer additionnés, après "
+               "impôts et cotisations. Laissez vide si vous préférez ne pas "
+               "répondre.")
 
-    # Asked in the same words in the UK app, before any vote question.
+    # Asked in the same spirit in the UK and US apps, before any vote question.
     d["economy"] = st.radio(config.ATT_ECONOMY_Q, config.ATT_ECONOMY,
                             index=None, key="d_economy")
     d["political_interest"] = st.radio(config.ATT_INTEREST_Q,
                                        config.ATT_INTEREST, index=None,
                                        key="d_interest")
-    st.caption("You can leave these blank, or choose Prefer not to say.")
+    st.caption("Vous pouvez laisser ces questions vides, ou choisir « Je "
+               "préfère ne pas répondre ».")
 
     # Vote recall, last so that a refusal here does not colour the rest of the
     # page. Political opinion, therefore Article 9 special category data: it is
-    # deliberately absent from the required list below, and the ballot carries
-    # an explicit opt-out. Candidates appear in a per-respondent random order,
+    # deliberately absent from the required list below, and each ballot carries
+    # an explicit opt-out. Options appear in a per-respondent random order,
     # stable across reruns because it is seeded by the session id, and the
     # order shown is saved alongside the answer.
-    d["vote_2024_order"] = config.vote_order(ss.session_id)
-    d["vote_2024"] = st.radio(
-        "In the presidential election on November 5, 2024, who did you vote "
-        "for?", d["vote_2024_order"], index=None, key="d_vote")
-    st.caption("You can leave this blank, or choose Prefer not to say.")
+    d["vote_2022_order"] = config.vote_order(ss.session_id)
+    d["vote_2022"] = st.radio(
+        "Au premier tour de l'élection présidentielle d'avril 2022, pour quel "
+        "candidat avez-vous voté ?", d["vote_2022_order"], index=None,
+        key="d_vote_2022")
+    st.caption("Vous pouvez laisser cette question vide, ou choisir « Je "
+               "préfère ne pas répondre ».")
 
-    # 2026 midterms, after the 2024 recall and also optional (Article 9). The
-    # phase is fixed the first time the page renders, so a respondent who is
-    # on the page when the last polls close keeps the options they started
-    # with. The House follow-up opens on the turnout answer: a vote for those
-    # who have voted, an intention for those who still plan to.
-    ss.setdefault("midterm_phase", config.midterm_phase())
-    d["midterm_phase"] = ss.midterm_phase
-    d["midterm_turnout"] = st.radio(
-        "Have you voted in the 2026 midterm elections? Election Day is "
-        "November 3, 2026, and voting early or by mail counts.",
-        config.midterm_turnout_options(ss.midterm_phase), index=None,
-        key="d_midterm_turnout")
-    d["midterm_house_kind"] = config.midterm_house_kind(d["midterm_turnout"])
-    d["midterm_house_order"] = []
-    d["midterm_house"] = None
-    if d["midterm_house_kind"]:
-        d["midterm_house_order"] = config.midterm_house_order(
-            ss.session_id, d["midterm_house_kind"])
-        d["midterm_house"] = st.radio(
-            "In the election for the US House of Representatives in your "
-            "district, who did you vote for?"
-            if d["midterm_house_kind"] == "vote" else
-            "In the election for the US House of Representatives in your "
-            "district, who do you intend to vote for?",
-            d["midterm_house_order"], index=None,
-            key=f"d_midterm_house_{d['midterm_house_kind']}")
+    d["vote_legislative_2024_order"] = config.legislative_order(ss.session_id)
+    d["vote_legislative_2024"] = st.radio(
+        "Au premier tour des élections législatives du 30 juin 2024, pour quelle "
+        "liste ou quel candidat avez-vous voté ?",
+        d["vote_legislative_2024_order"], index=None, key="d_vote_leg_2024")
+    st.caption("Vous pouvez laisser cette question vide, ou choisir « Je "
+               "préfère ne pas répondre ».")
 
-    d["party_id"] = st.radio(config.ATT_PARTY_ID_Q, config.ATT_PARTY_ID,
-                             index=None, key="d_party_id")
-    d["count_confidence"] = st.radio(config.ATT_COUNT_Q, config.ATT_COUNT,
-                                     index=None, key="d_count")
+    # 2027 presidential election: turnout intention only. No candidate or party
+    # is asked about, so nothing here can be tied to a named candidate.
+    d["turnout_2027"] = st.radio(
+        "Comptez-vous voter à l'élection présidentielle de 2027 ? Le premier "
+        "tour aura lieu le 18 avril 2027.",
+        config.TURNOUT_2027, index=None, key="d_turnout_2027")
+
+    d["party_closeness"] = st.radio(config.ATT_PARTY_ID_Q, config.ATT_PARTY_ID,
+                                    index=None, key="d_party_closeness")
     d["election_difference"] = st.radio(config.ATT_DIFFERENCE_Q,
                                         config.ATT_DIFFERENCE, index=None,
                                         key="d_difference")
-    st.caption("You can leave these blank, or choose Prefer not to say.")
+    st.caption("Vous pouvez laisser ces questions vides, ou choisir « Je "
+               "préfère ne pas répondre ».")
 
-    if st.button("Submit", type="primary"):
+    if st.button("Envoyer", type="primary"):
         missing = [lbl for lbl, val in [
-            ("year of birth", d["year_of_birth"]),
-            ("gender", d["gender"]),
-            ("whether you live in the US", in_us),
-            ("your highest level of education", d["education"]),
-            ("marital status", d["marital_status"]),
-            ("children", d["children"]),
-            ("country of birth", d["country_of_birth"]),
+            ("votre année de naissance", d["year_of_birth"]),
+            ("votre genre", d["gender"]),
+            ("si vous vivez en France", in_france),
+            ("votre diplôme le plus élevé", d["education"]),
+            ("votre situation familiale", d["marital_status"]),
+            ("les enfants vivant dans votre foyer", d["children"]),
+            ("votre pays de naissance", d["country_of_birth"]),
         ] if not val]
-        if in_us == "Yes" and not config.ZIP_CODE.match(d["zip_code"]):
-            missing.append("your 5-digit ZIP code")
-        if in_us == "Yes" and not d["state"]:
-            missing.append("which state you live in")
-        if in_us == "No" and not d["country_of_residence"]:
-            missing.append("country of residence")
+        if in_france == "Oui" and not d["departement"]:
+            missing.append("votre département")
+        if in_france == "Non" and not d["country_of_residence"]:
+            missing.append("votre pays de résidence")
         if missing:
-            st.error("Please answer: " + ", ".join(missing))
+            st.error("Merci de répondre à : " + ", ".join(missing) + ".")
             return
         ss.demographics = d
         _save("demographics_submitted")
@@ -473,20 +479,21 @@ def _completion_code(url):
 
 
 def step_done():
-    st.title("Thank you 🙏")
-    st.write("That's everything, and thank you for taking part.")
+    st.title("Merci 🙏")
+    st.write("C'est tout, et merci d'avoir participé.")
     url = completion_url()
     if not url:
         # Participant is stuck: their submission will register as NOCODE.
         print("WARNING: PROLIFIC_COMPLETION_URL is not set", flush=True)
         return
-    st.write("**One last step:** tap below to register your submission on "
-             "Prolific. Without this it won't be recorded.")
-    st.link_button("Return to Prolific", url, type="primary")
+    st.write("**Une dernière étape :** appuyez ci-dessous pour enregistrer "
+             "votre participation sur Prolific. Sans cela, elle ne sera pas "
+             "prise en compte.")
+    st.link_button("Retourner sur Prolific", url, type="primary")
     code = _completion_code(url)
     if code:
-        st.caption(f"If the button doesn't work, enter this completion code on "
-                   f"Prolific: **{code}**")
+        st.caption(f"Si le bouton ne fonctionne pas, saisissez ce code de "
+                   f"validation sur Prolific : **{code}**")
 
 
 # --- sidebar (dev only) ---------------------------------------------------
@@ -507,7 +514,7 @@ STEPS = {
 
 
 def main():
-    st.set_page_config(page_title="Politics and the country", page_icon="💬")
+    st.set_page_config(page_title=config.WAVE["page_title"], page_icon="💬")
     _init()
     # Internal panel: dev only, never shown to participants. Add ?debug=1.
     if st.session_state.authed and st.query_params.get("debug") == "1":

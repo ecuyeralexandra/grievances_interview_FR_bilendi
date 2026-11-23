@@ -60,7 +60,7 @@ _TEMPLATE = """
   <button id="mc-btn" type="button"
     style="font:inherit;font-weight:600;padding:0.5rem 1rem;background:#fff;
            border:1px solid rgba(49,51,63,0.2);border-radius:0.5rem;
-           color:#31333f;cursor:pointer;">Test my microphone</button>
+           color:#31333f;cursor:pointer;">Tester mon microphone</button>
 
   <div style="margin-top:1rem;height:14px;width:100%;max-width:420px;
               background:rgba(49,51,63,0.1);border-radius:7px;overflow:hidden;">
@@ -84,7 +84,7 @@ _TEMPLATE = """
 
   var stream = null, ctx = null, raf = null, deadline = 0, heard = false;
 
-  var HEARD_TEXT = "That worked, we can hear you clearly.";
+  var HEARD_TEXT = "Ça fonctionne, nous vous entendons bien.";
 
   function say(text, colour) {
     msg.textContent = text;
@@ -101,7 +101,7 @@ _TEMPLATE = """
     }
     bar.style.width = "0%";
     btn.disabled = false;
-    btn.textContent = "Test my microphone";
+    btn.textContent = "Tester mon microphone";
   }
 
   window.addEventListener("pagehide", release);
@@ -110,24 +110,26 @@ _TEMPLATE = """
   function explain(err) {
     var name = (err && err.name) || "";
     if (name === "NotAllowedError" || name === "SecurityError") {
-      return "Microphone access was blocked. Allow it from the icon in your "
-           + "browser's address bar, then tap the button again.";
+      return "L'accès au microphone a été bloqué. Autorisez-le depuis "
+           + "l'icône située dans la barre d'adresse de votre navigateur, "
+           + "puis appuyez à nouveau sur le bouton.";
     }
     if (name === "NotFoundError" || name === "OverconstrainedError") {
-      return "No microphone was found. Connect one, or plug in a headset, "
-           + "then tap the button again.";
+      return "Aucun microphone n'a été trouvé. Branchez-en un, ou connectez "
+           + "un casque, puis appuyez à nouveau sur le bouton.";
     }
     if (name === "NotReadableError" || name === "AbortError") {
-      return "Your microphone is in use by another app. Close anything that "
-           + "might be using it, a video call for instance, and tap again.";
+      return "Votre microphone est utilisé par une autre application. Fermez "
+           + "tout ce qui pourrait l'utiliser, un appel vidéo par exemple, "
+           + "puis appuyez à nouveau.";
     }
-    return "The microphone could not be started (" + (name || "unknown error")
-         + "). Please try a different browser.";
+    return "Le microphone n'a pas pu démarrer (" + (name || "erreur inconnue")
+         + "). Essayez avec un autre navigateur.";
   }
 
   function listen() {
     var track = stream.getAudioTracks()[0];
-    if (track && track.label) { dev.textContent = "Using: " + track.label; }
+    if (track && track.label) { dev.textContent = "Micro utilisé : " + track.label; }
 
     var AudioCtor = window.AudioContext || window.webkitAudioContext;
     ctx = new AudioCtor();
@@ -142,8 +144,8 @@ _TEMPLATE = """
     var buf = new Uint8Array(analyser.fftSize);
 
     deadline = Date.now() + TIMEOUT_MS;
-    btn.textContent = "Stop the test";
-    say('Now say a few words, for example "testing, one two three".');
+    btn.textContent = "Arrêter le test";
+    say("Dites maintenant quelques mots, par exemple « test, un, deux, trois ».");
 
     function frame() {
       analyser.getByteTimeDomainData(buf);
@@ -167,8 +169,9 @@ _TEMPLATE = """
       if (Date.now() > deadline) {
         release();
         if (!heard) {
-          say("No sound was picked up. Check that the right microphone is "
-            + "selected and that it isn't muted, then tap the button again.",
+          say("Aucun son n'a été capté. Vérifiez que le bon microphone est "
+            + "sélectionné et qu'il n'est pas coupé, puis appuyez à nouveau "
+            + "sur le bouton.",
               "#b3261e");
         }
         return;
@@ -181,21 +184,21 @@ _TEMPLATE = """
   btn.addEventListener("click", function () {
     if (stream) {                       // second tap: stop and let go of the mic
       release();
-      say(heard ? HEARD_TEXT : "Test stopped.", heard ? "#1a7f37" : "#31333f");
+      say(heard ? HEARD_TEXT : "Test arrêté.", heard ? "#1a7f37" : "#31333f");
       return;
     }
     heard = false;
     dev.textContent = "";
 
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      say("This browser can't use the microphone. Please try Chrome, Edge, "
-        + "Firefox or Safari.", "#b3261e");
+      say("Ce navigateur ne peut pas utiliser le microphone. Essayez avec "
+        + "Chrome, Edge, Firefox ou Safari.", "#b3261e");
       return;
     }
 
     btn.disabled = true;
-    btn.textContent = "Waiting for permission...";
-    say("If your browser asks for the microphone, choose Allow.");
+    btn.textContent = "En attente de l'autorisation...";
+    say("Si votre navigateur demande l'accès au microphone, choisissez Autoriser.");
 
     // Promise form rather than async/await: no transpiling, works on old Safari.
     navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
@@ -220,12 +223,15 @@ def _markup() -> str:
             .replace("__TIMEOUT_MS__", str(_TIMEOUT_MS)))
 
 
-def render(height: int = 170) -> None:
+def render(height: int = 190) -> None:
     """Draw the check. Returns nothing, by design: see the module docstring.
 
     height is the iframe, so it is fixed whitespace on the page whether the
     content fills it or not. 170 fits the button, the meter and a two-line
-    message with the body margin zeroed. The reserve matters: the longest branch
+    message with the body margin zeroed. French text runs longer than English,
+    so the default went from 170 to 190 for the same two-line layout, and the
+    blocked-permission message can reach three lines on a narrow phone. NOT YET
+    MEASURED in the French build: check it on a phone before fielding. The reserve matters: the longest branch
     of explain() is the blocked-permission one, and clipping the sentence that
     tells someone how to unblock their microphone would be the worst thing this
     module could do. Re-measure before trimming further, and re-measure if the
