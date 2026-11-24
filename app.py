@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from urllib.parse import parse_qs, urlparse
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 import config
 import live_voice
@@ -513,6 +514,40 @@ STEPS = {
 }
 
 
+def _scroll_to_top_once():
+    """Streamlit keeps the scroll position when one step replaces another, so the
+    questionnaire opened halfway down the page, where the interview page had
+    been. This scrolls the page to the top ONCE per step: the flag stops it
+    firing again on every widget interaction inside the step, which would throw
+    the participant back to the top after each answer.
+
+    components.html is the same one-way mechanism as the widget, and the script
+    reaches the parent page through window.parent, which works because the
+    component iframe is same-origin. The container Streamlit scrolls has had
+    different selectors across versions, so every known one is tried, and again
+    after a short delay in case the new content has not been laid out yet. Needs
+    checking in a real browser: the offline tests cannot run JavaScript."""
+    ss = st.session_state
+    if ss.get("_scrolled_for") == ss.step:
+        return
+    ss._scrolled_for = ss.step
+    components.html(
+        """<script>
+        (function () {
+          function top() {
+            try {
+              var d = window.parent.document;
+              d.querySelectorAll('[data-testid="stMain"], '
+                + '[data-testid="stAppViewContainer"], section.main, .main')
+                .forEach(function (el) { el.scrollTop = 0; });
+              window.parent.scrollTo(0, 0);
+            } catch (e) {}
+          }
+          top(); setTimeout(top, 100); setTimeout(top, 400);
+        })();
+        </script>""", height=0)
+
+
 def main():
     st.set_page_config(page_title=config.WAVE["page_title"], page_icon="💬")
     _init()
@@ -520,6 +555,8 @@ def main():
     if st.session_state.authed and st.query_params.get("debug") == "1":
         sidebar()
     STEPS[st.session_state.step]()
+    # After the step, so the new content exists when the script runs.
+    _scroll_to_top_once()
 
 
 main()
