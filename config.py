@@ -52,6 +52,11 @@ import re
 import unicodedata
 from datetime import datetime
 
+# app.py refuses to start when this does not match the version it expects, so a
+# config.py and an app.py from different deliveries fail with a clear message
+# instead of misbehaving (wrong quotas, a panel that cannot read).
+CONFIG_VERSION = "2026-11-30-two-quotas"
+
 # --- Demographics (asked AFTER the interview) ------------------------------
 # French wording. Everything is asked after the interview: there is no
 # pre-interview page, so nothing here is available to the agent and nothing
@@ -199,7 +204,7 @@ INCOME_GROUP_OF_ANSWER = {
 #   RN/DLF/Reconquête           Le Pen 33 + Dupont-Aignan 2 + Zemmour 3          = 38
 #   not in any family           Villepin 2 + Riner 2                             =  4
 # The five families add up to 96, so they are rescaled to 100 (x 100/96): see
-# QUOTA_PERCENT["party_closeness"]. Everyone admitted to the interview belongs to
+# MONITOR_PERCENT["party_closeness"]. Everyone admitted to the interview belongs to
 # one of the five, because "Un autre parti", "Aucun parti", "Je préfère ne pas
 # répondre" and a blank answer are all screened out (SCREEN_OUT_RULES below), so
 # these are ordinary quotas on the whole sample. Voting intentions are not party
@@ -275,11 +280,13 @@ QUOTA_PHASES = [(0.0, 0.0), (0.75, 0.20), (0.95, None)]
 #  region (13 regions merged into 5): the panel's population figures for France.
 #  income: the panel's three annual groups (30 / 50 / 20); the seven monthly
 #      answers are mapped onto them by INCOME_GROUP_OF_ANSWER.
-#  party_closeness: the five families, rescaled to 100 % (see the block above).
+#  party_closeness: the five families, rescaled to 100 % (see the block above);
+#      MONITOR_PERCENT, not a limit, like income.
 # Categories with no entry are NOT limited: gender "Autre" (so no gender_age
 # cell), income "Je ne sais pas", overseas residents, and for the vote question anyone who answered "je ne
 # m'en souviens pas", "je n'étais pas en droit de voter", "je préfère ne pas
 # répondre", or left it blank.
+# LIMITS: only these variables limit who is admitted.
 QUOTA_PERCENT = {
     "gender_age": {
         "Femme × 18-34": 12.35, "Femme × 35-54": 16.20,
@@ -289,13 +296,20 @@ QUOTA_PERCENT = {
     },
     "region_group": {"Île-de-France": 17.96, "Nord-Est": 20.80, "Ouest": 19.47,
                      "Sud-Ouest": 18.43, "Sud-Est": 20.32},
+}
+
+# MONITORING ONLY: income and party closeness limit NOBODY (too many quotas for
+# 300 interviews), but the admin panel shows how each fills against these
+# reference shares, so the sample can be checked and weighted afterwards. To make
+# one of them a limit again, move its entry into QUOTA_PERCENT above.
+MONITOR_PERCENT = {
     "income": {INCOME_LOW: 30.0, INCOME_MEDIUM: 50.0, INCOME_HIGH: 20.0},
     "party_closeness": {CL_1: 20.83, CL_2: 10.42, CL_3: 12.50, CL_4: 16.67,
                         CL_5: 39.58},
 }
 
-# Share-based quotas for variables only part of the sample answers: not used now
-# (every admitted participant answers the party question), kept for quota.py.
+# Share-based quotas for variables only part of the sample answers: not used now,
+# kept for quota.py.
 RELATIVE_MIN_STATED = 30
 QUOTA_RELATIVE = {}
 
@@ -473,7 +487,9 @@ def quota_categories(profile: dict) -> dict:
         "region_group": REGION_GROUP_OF_DEPARTEMENT.get(
             profile.get("departement_code")),
         "income": INCOME_GROUP_OF_ANSWER.get(profile.get("household_income")),
-        "party_closeness": profile.get("party_closeness"),
+        "party_closeness": (profile.get("party_closeness")
+                            if profile.get("party_closeness")
+                            in MONITOR_PERCENT["party_closeness"] else None),
     }
 
 
