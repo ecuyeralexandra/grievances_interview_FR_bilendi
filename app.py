@@ -13,6 +13,7 @@ what they say. See git history at tag base-resolution for the removed step.
 
 Run locally:  streamlit run app.py
 """
+import hashlib
 import time
 import uuid
 from datetime import datetime, timezone
@@ -34,7 +35,7 @@ from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
 # Saved in every session record. v0.3 is the first French build: it asks
 # French demographics and vote recall (see config.py), and saves them under
 # renamed keys. Records stamped v0.2 are the US version, v0.1 the UK version.
-APP_VERSION = "v0.12-grievances-fr-bilendi-closeness-screenout"
+APP_VERSION = "v0.16-grievances-fr-bilendi-consent-boxes-no-duplicates"
 
 # --- panel (Bilendi) --------------------------------------------------------
 # The panel adds the participant's id to the study link. Names it may arrive
@@ -93,18 +94,10 @@ nous ne testons pas vos connaissances. Avant de commencer :
   moment en quittant la plateforme, sans avoir à vous justifier. Si vous n'êtes
   pas à l'aise pour aborder des sujets liés à votre opinion sur votre pays,
   merci de ne pas participer.
-- Avant l'entretien, nous vous posons quelques questions générales (âge, lieu de
-  résidence, diplôme, situation familiale, revenu du foyer, parti dont vous vous
-  sentez le plus proche). Si votre profil ne correspond pas à
-  celui recherché pour cette étude, ou si le nombre de participants recherchés
-  pour votre profil est déjà atteint, la participation s'arrête à ce stade et
-  vous êtes redirigé(e). D'autres questions vous seront posées après l'entretien.
-- **L'étude porte sur vos opinions politiques**, notamment sur le parti dont vous
-  vous sentez le plus proche, sur la façon dont vous avez voté aux élections
+- **L'étude porte sur vos opinions politiques**, notamment sur la façon dont vous avez voté aux élections
   législatives de 2024, et sur votre intention de voter à l'élection présidentielle
   de 2027.
-  Vous pouvez refuser de répondre aux questions posées après l'entretien. Les
-  questions posées avant l'entretien sont nécessaires pour participer. Lorsque
+  Vous pouvez refuser de répondre à n'importe quelle question. Lorsque
   vous
   répondez, dites ce que vous pensez réellement, avec vos propres mots.
 - La conversation est menée à l'aide de services d'IA d'ElevenLabs, qui gère la
@@ -118,6 +111,32 @@ nous ne testons pas vos connaissances. Avant de commencer :
   instance gouvernementale. Nous pouvons citer des extraits dans la recherche
   publiée, mais rien ne permettra de vous identifier.
 """
+
+
+# The boxes a participant must tick before starting. None is pre-ticked, and the
+# button stays disabled until all are ticked. The fourth is the EXPLICIT consent to
+# the processing of political opinions, which are special category data (GDPR,
+# Article 9): it names what is collected, so the consent is specific.
+# Each item is saved with the "consented" record, with the version and a hash of the
+# CONSENT text, so that what was accepted can be shown afterwards. Changing a label
+# or the text is a new consent: change CONSENT_VERSION too.
+CONSENT_VERSION = "2026-11-30"
+CONSENT_ITEMS = [
+    ("adult", "J'ai 18 ans ou plus."),
+    ("read",
+     "J'ai lu et compris les informations ci-dessus. Je participe de mon plein "
+     "gré et je sais que je peux me retirer à tout moment."),
+    ("ai_recording",
+     "J'ai compris que l'entretien est mené par une intelligence artificielle, "
+     "qu'il est enregistré et transcrit, et que mes échanges sont traités avec les "
+     "services d'ElevenLabs et d'Anthropic."),
+    ("political",
+     "**Je consens expressément** à ce que mes opinions politiques soient "
+     "collectées et traitées pour cette recherche : le parti dont je me sens le "
+     "plus proche, mon vote aux élections législatives de 2024, mon intention de "
+     "voter en 2027, et les opinions politiques que j'exprimerai pendant "
+     "l'entretien. Je comprends qu'il s'agit de données sensibles."),
+]
 
 
 # --- helpers --------------------------------------------------------------
@@ -180,6 +199,7 @@ def _save(event):
             "participant_id_source": ss.get("participant_id_source", ""),
             "screened_out_reason": ss.get("screened_out_reason", ""),
             "quota_note": ss.get("quota_note", ""),
+            "consent": ss.get("consent", {}),
             # Interview verification. verified is True/False/None (not checked).
             # Approve at the panel from this rather than eyeballing the dashboard.
             "verified": ss.get("verified"),
@@ -223,8 +243,21 @@ def step_landing():
     st.title("💬 " + config.WAVE["page_title"])
     st.info(config.WAVE["banner"])
     st.markdown(CONSENT)
-    st.caption("En cliquant sur Commencer, vous confirmez que vous acceptez de participer dans ces conditions.")
-    if st.button("Commencer", type="primary"):
+    st.write("**Pour participer, veuillez cocher chacune des cases ci-dessous :**")
+    ticked = {key: st.checkbox(label, key="consent_" + key)
+              for key, label in CONSENT_ITEMS}
+    all_ticked = all(ticked.values())
+    if not all_ticked:
+        st.caption("Le bouton s'activera lorsque toutes les cases seront cochées.")
+    if st.button("Commencer", type="primary", disabled=not all_ticked):
+        # Evidence of what was accepted, saved with the record: which boxes, which
+        # version of the text, and a fingerprint of the text itself.
+        st.session_state.consent = {
+            "version": CONSENT_VERSION,
+            "text_hash": hashlib.sha256(CONSENT.encode("utf-8")).hexdigest()[:16],
+            "ticked": [key for key, v in ticked.items() if v],
+            "time": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
         # Write a record here, not just at the end. In the parent project the
         # pre-interview page produced the first save; without it, a participant
         # who consents and then drops out mid-interview would leave no trace at
@@ -657,15 +690,11 @@ def sidebar():
 
 
 def _quota_panel():
-    """Quota counts and reset, in the debug sidebar. Locked behind ADMIN_CODE:
-    the study link is visible to every participant and ?debug=1 is easy to guess,
-    so nothing here may be open without a code."""
+    """Quota counts and reset, in the debug sidebar. Locked behind ADMIN_CODE: the
+    study link is visible to every participant and ?debug=1 is easy to guess, so
+    nothing here may be open without a code."""
     st.divider()
     st.subheader("Quotas")
-    if not config.QUOTA_TARGETS:
-        st.caption("Quotas éteints (aucune taille d'échantillon définie : réglage "
-                   "QUOTA_SAMPLE_SIZE).")
-        return
     code = admin_code()
     if not code:
         st.caption("Pour afficher et gérer les quotas, ajoutez le réglage "
@@ -674,46 +703,53 @@ def _quota_panel():
     if st.text_input("Code administrateur", type="password",
                      key="adm_code") != code:
         return
-    st.caption(f"Échantillon visé : {config.SAMPLE_SIZE}. Cette session : "
-               f"{st.session_state.get('quota_note') or '(pas de contrôle)'}")
     try:
-        sm = quota.summary()
-        held, number, tol = quota.progress(config.SAMPLE_SIZE, config.QUOTA_PHASES)
-        st.write(f"**{sm['completed']}** terminés, **{sm['in_progress']}** en "
-                 f"cours, {sm['expired']} abandonnés (places libérées).")
-        st.write(f"Places prises : **{held} / {config.SAMPLE_SIZE}**. Phase "
-                 f"**{number}** : " + ("limites levées, seul le total compte."
-                                       if tol is None else
-                                       "objectifs stricts." if not tol else
-                                       f"plafonds à objectif + {round(tol*100)} %."))
-        for var, table in quota.counts(config.QUOTA_TARGETS).items():
-            st.caption(var)
-            st.table([{"Catégorie": k, "Pris": n, "Objectif": t,
-                       "Plafond actuel": ("—" if tol is None
-                                          else quota.ceiling(t, tol)),
-                       "Reste": (max(quota.ceiling(t, tol) - n, 0)
-                                 if tol is not None else "—")}
-                      for k, (n, t) in table.items()])
-        for var, (answered, taken) in quota.counts_relative(
-                config.QUOTA_RELATIVE).items():
-            st.caption(f"{var} (part parmi les {answered} qui ont répondu avec "
-                       f"l'une des cinq familles)")
-            st.table([{"Catégorie": k, "Pris": n,
-                       "Part actuelle": (f"{n / answered * 100:.1f} %"
-                                         if answered else "—"),
-                       "Part cible": f"{config.QUOTA_RELATIVE[var][k]:.2f} %"}
-                      for k, n in taken.items()])
-        st.caption("Derniers participants")
-        st.table(quota.recent(15))
+        if config.QUOTA_TARGETS:
+            st.caption(f"Échantillon visé : {config.SAMPLE_SIZE}. Cette session : "
+                       f"{st.session_state.get('quota_note') or '(pas de contrôle)'}")
+            sm = quota.summary()
+            held, number, tol = quota.progress(config.SAMPLE_SIZE,
+                                               config.QUOTA_PHASES)
+            st.write(f"**{sm['completed']}** terminés, **{sm['in_progress']}** en "
+                     f"cours, {sm['expired']} abandonnés (places libérées).")
+            st.write(f"Places prises : **{held} / {config.SAMPLE_SIZE}**. Phase "
+                     f"**{number}** : " + ("limites levées, seul le total compte."
+                                           if tol is None else
+                                           "objectifs stricts." if not tol else
+                                           f"plafonds à objectif + {round(tol*100)} %."))
+            for var, table in quota.counts(config.QUOTA_TARGETS).items():
+                st.caption(var)
+                st.table([{"Catégorie": k, "Pris": n, "Objectif": t,
+                           "Plafond actuel": ("—" if tol is None
+                                              else quota.ceiling(t, tol)),
+                           "Reste": (max(quota.ceiling(t, tol) - n, 0)
+                                     if tol is not None else "—")}
+                          for k, (n, t) in table.items()])
+            # Variables that limit nobody but are followed (income, party).
+            for var, (answered, taken) in quota.counts_relative(
+                    config.MONITOR_PERCENT).items():
+                st.caption(f"{var} : suivi seulement, aucune limite ({answered} "
+                           f"participants comptés)")
+                st.table([{"Catégorie": k, "Pris": n,
+                           "Part actuelle": (f"{n / answered * 100:.1f} %"
+                                             if answered else "—"),
+                           "Part de référence":
+                               f"{config.MONITOR_PERCENT[var][k]:.2f} %"}
+                          for k, n in taken.items()])
+            st.caption("Derniers participants")
+            st.table(quota.recent(15))
+        else:
+            st.caption("Quotas éteints (aucune taille d'échantillon définie : "
+                       "réglage QUOTA_SAMPLE_SIZE).")
     except Exception as exc:
-        st.error(f"Lecture des quotas impossible : {exc}")
+        st.error(f"Lecture impossible : {exc}")
         return
     st.caption("Remise à zéro : le fichier de comptage est archivé (pas "
                "supprimé), et tous les compteurs repartent de zéro.")
-    if st.checkbox("Je confirme vouloir remettre les quotas à zéro",
+    if st.checkbox("Je confirme vouloir tout remettre à zéro",
                    key="adm_confirm") and st.button("Remettre à zéro"):
         archive = quota.reset()
-        st.success(f"Quotas remis à zéro. Archive : {archive}" if archive
+        st.success(f"Remis à zéro. Archive : {archive}" if archive
                    else "Rien à remettre à zéro.")
 
 
