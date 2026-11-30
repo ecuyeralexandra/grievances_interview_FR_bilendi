@@ -1,7 +1,10 @@
 """Grievances interview app, voice only. FRENCH version (participants see French).
 
-Single path: passcode gate -> consent -> live voice interview (ElevenLabs agent,
-Claude behind it) -> demographics -> thank you.
+Single path: passcode gate -> consent -> profile questions (non-political, with
+screening and quota check) -> live voice interview (ElevenLabs agent, Claude
+behind it) -> political questions -> thank you. A participant who matches a
+screening rule goes from the profile page to a screen-out page, and one whose
+quota is full to a quota-full page, instead.
 
 No pre-interview question page. The parent project asked eight questions up front
 and injected them into the agent as CAPTURED_VARS; this study opens the interview
@@ -13,7 +16,7 @@ Run locally:  streamlit run app.py
 import time
 import uuid
 from datetime import datetime, timezone
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import quote
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -21,15 +24,44 @@ import streamlit.components.v1 as components
 import config
 import live_voice
 import mic_check
+import quota
 import storage
 import verify
 from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
-                     elevenlabs_api_key, passcode)
+                     admin_code, elevenlabs_api_key, passcode, quotafull_url,
+                     screenout_url)
 
 # Saved in every session record. v0.3 is the first French build: it asks
 # French demographics and vote recall (see config.py), and saves them under
 # renamed keys. Records stamped v0.2 are the US version, v0.1 the UK version.
-APP_VERSION = "v0.3-grievances-fr"
+APP_VERSION = "v0.12-grievances-fr-bilendi-closeness-screenout"
+
+# --- panel (Bilendi) --------------------------------------------------------
+# The panel adds the participant's id to the study link. Names it may arrive
+# under, tried in order: "m" is the name Bilendi's own redirect links use; the
+# others are fallbacks (PROLIFIC_PID keeps old test links working).
+PARTICIPANT_ID_PARAMS = ("m", "PROLIFIC_PID", "ID", "id", "pid")
+# Bilendi writes this placeholder in the redirect links it supplies; it is
+# replaced with the participant's id before the participant is sent back.
+PANELIST_PLACEHOLDER = "%SPM_PANELIST_ID%"
+
+
+def _participant_id():
+    """The participant id from the study link, or "" if none was given."""
+    for name in PARTICIPANT_ID_PARAMS:
+        value = st.query_params.get(name, "")
+        if value:
+            return value
+    return ""
+
+
+def _panel_link(template):
+    """A panel redirect link for THIS participant: the template with the
+    placeholder replaced by their id. "" if there is no template."""
+    if not template:
+        return ""
+    pid = quote(str(st.session_state.get("prolific_pid") or ""), safe="")
+    return template.replace(PANELIST_PLACEHOLDER, pid)
 
 
 # --- consent --------------------------------------------------------------
@@ -61,10 +93,19 @@ nous ne testons pas vos connaissances. Avant de commencer :
   moment en quittant la plateforme, sans avoir à vous justifier. Si vous n'êtes
   pas à l'aise pour aborder des sujets liés à votre opinion sur votre pays,
   merci de ne pas participer.
-- **L'étude porte sur vos opinions politiques**, notamment sur la façon dont vous
-  avez voté à l'élection présidentielle de 2022 et aux élections législatives de
-  2024, et sur votre intention de voter à l'élection présidentielle de 2027.
-  Vous pouvez refuser de répondre à n'importe quelle question. Lorsque vous
+- Avant l'entretien, nous vous posons quelques questions générales (âge, lieu de
+  résidence, diplôme, situation familiale, revenu du foyer, parti dont vous vous
+  sentez le plus proche). Si votre profil ne correspond pas à
+  celui recherché pour cette étude, ou si le nombre de participants recherchés
+  pour votre profil est déjà atteint, la participation s'arrête à ce stade et
+  vous êtes redirigé(e). D'autres questions vous seront posées après l'entretien.
+- **L'étude porte sur vos opinions politiques**, notamment sur le parti dont vous
+  vous sentez le plus proche, sur la façon dont vous avez voté aux élections
+  législatives de 2024, et sur votre intention de voter à l'élection présidentielle
+  de 2027.
+  Vous pouvez refuser de répondre aux questions posées après l'entretien. Les
+  questions posées avant l'entretien sont nécessaires pour participer. Lorsque
+  vous
   répondez, dites ce que vous pensez réellement, avec vos propres mots.
 - La conversation est menée à l'aide de services d'IA d'ElevenLabs, qui gère la
   voix, et d'Anthropic, dont le modèle Claude conduit l'entretien. Comme la
@@ -85,10 +126,15 @@ def _init():
     if "step" not in ss:
         ss.step = "gate"
         ss.session_id = uuid.uuid4().hex[:12]
-        ss.prolific_pid = st.query_params.get("PROLIFIC_PID", "")
-        ss.prolific_study_id = st.query_params.get("STUDY_ID", "")
-        ss.prolific_session_id = st.query_params.get("SESSION_ID", "")
-        # Passcode passed in the URL by Prolific so participants type nothing.
+        # NOTE: the session key is still called prolific_pid so that live_voice.py
+        # and verify.py, which look the participant up by that name, need no
+        # change. It now holds the panel's participant id (Bilendi).
+        pid = _participant_id()
+        ss.participant_id_source = "url" if pid else "generated"
+        # With no id in the link (a test, or a mis-built link) a made-up id keeps
+        # the interview verifiable. It cannot credit anyone at the panel.
+        ss.prolific_pid = pid or f"NOPID-{ss.session_id}"
+        # Passcode passed in the URL by the panel so participants type nothing.
         # NOT a secret: it is visible on the study page and in browser history.
         ss.url_passcode = st.query_params.get("pc", "")
         # Unix time the session began: bounds the conversation search so we
@@ -129,11 +175,13 @@ def _save(event):
         storage.save_session({
             "id": ss.get("session_id"),
             "event": event,
-            "prolific_pid": ss.get("prolific_pid", ""),
-            "prolific_study_id": ss.get("prolific_study_id", ""),
-            "prolific_session_id": ss.get("prolific_session_id", ""),
+            "participant_id": ss.get("prolific_pid", ""),
+            # "url" = the panel supplied it; "generated" = none in the link.
+            "participant_id_source": ss.get("participant_id_source", ""),
+            "screened_out_reason": ss.get("screened_out_reason", ""),
+            "quota_note": ss.get("quota_note", ""),
             # Interview verification. verified is True/False/None (not checked).
-            # Approve on Prolific from this rather than eyeballing the dashboard.
+            # Approve at the panel from this rather than eyeballing the dashboard.
             "verified": ss.get("verified"),
             "verify_detail": ss.get("verify_detail", ""),
             "conversation_id": ss.get("conversation_id", ""),
@@ -155,7 +203,7 @@ def step_gate():
         ss.authed = True
         goto("landing"); st.rerun()
     if ss.get("url_passcode") == pc:
-        # Arrived from Prolific with ?pc=... in the URL: skip the gate.
+        # Arrived from the panel with ?pc=... in the URL: skip the gate.
         ss.authed = True
         goto("landing"); st.rerun()
     st.title("💬 " + config.WAVE["page_title"])
@@ -180,9 +228,9 @@ def step_landing():
         # Write a record here, not just at the end. In the parent project the
         # pre-interview page produced the first save; without it, a participant
         # who consents and then drops out mid-interview would leave no trace at
-        # all, and their Prolific IDs would be unrecoverable.
+        # all, and their participant ids would be unrecoverable.
         _save("consented")
-        goto("live"); st.rerun()
+        goto("profile"); st.rerun()
 
 
 # The finish gate re-checks a "pending" interview every VERIFY_POLL_SECS for up
@@ -211,7 +259,8 @@ def _finish_gate():
               flush=True)
         st.error("Désolé, nous ne pouvons pas confirmer votre entretien pour "
                  "le moment. Il s'agit d'un problème de notre côté. Merci de "
-                 "nous écrire sur Prolific, nous réglerons cela.")
+                 "contacter le support de votre panel, en indiquant ce "
+                 "problème.")
         return
 
     st.warning("Une fois que l'intervieweur a dit au revoir et que l'appel est "
@@ -254,6 +303,12 @@ def _finish_gate():
             ss.verified = True
             ss.verify_detail = f"complete ({evidence})"
             _save("interview_finished")
+            if config.QUOTA_TARGETS:
+                try:
+                    quota.mark_completed(ss.prolific_pid)
+                except Exception as exc:
+                    print(f"QUOTA ERROR (mark_completed) "
+                          f"session={ss.get('session_id')}: {exc}", flush=True)
             goto("demographics"); st.rerun()
         elif result == "pending":
             ss.verify_detail = f"pending ({evidence})"
@@ -299,7 +354,8 @@ def _finish_gate():
 def step_live():
     """Real-time interruptible voice conversation via ElevenLabs, Claude as the
     interviewer. The only interview modality: there is no typing fallback, so a
-    participant whose microphone fails has to return the study on Prolific.
+    participant whose microphone fails has to leave the study (see the
+    screen-out button below).
 
     The microphone check sits above the widget rather than on a page of its own,
     so it is the last thing seen before Start. It is not a gate: its result stays
@@ -311,9 +367,9 @@ def step_live():
     if not agent_id:
         st.error("Désolé, l'entretien n'est pas disponible pour le moment. Il "
                  "s'agit d'un problème de notre côté, et non de quelque chose "
-                 "que vous auriez fait. Merci de retourner l'étude sur Prolific "
-                 "plutôt que de la laisser ouverte, et n'hésitez pas à nous "
-                 "écrire là-bas si vous le souhaitez.")
+                 "que vous auriez fait. Merci de fermer cette page et de "
+                 "contacter le support de votre panel en indiquant ce "
+                 "problème.")
         print("FATAL: ELEVENLABS_AGENT_ID is not set", flush=True)
         return
 
@@ -325,10 +381,25 @@ def step_live():
     mic_check.render()
     st.caption("Un casque ou des écouteurs sont préférables : la voix de "
                "l'intervieweur n'est alors pas captée par votre propre "
-               "microphone. Si vous n'arrivez pas à faire fonctionner votre "
-               "microphone, merci de retourner l'étude sur Prolific plutôt que "
-               "de lancer l'entretien : il n'est pas possible de participer "
-               "par écrit.")
+               "microphone.")
+    # A participant whose microphone does not work cannot take part (there is no
+    # typing fallback): give them a way out rather than leaving them stuck. The
+    # panel's "screen out" link is used for this; confirm with the panel that it
+    # is the right one for a technical failure. The click cannot be recorded
+    # from here (a link button leaves the app).
+    so_link = _panel_link(screenout_url())
+    if so_link:
+        st.caption("Si vous n'arrivez pas à faire fonctionner votre microphone, "
+                   "vous ne pouvez pas participer à cette étude (il n'est pas "
+                   "possible de répondre par écrit). Dans ce cas, utilisez le "
+                   "bouton ci-dessous pour quitter l'étude.")
+        st.link_button("Je n'arrive pas à utiliser mon microphone", so_link)
+    else:
+        st.caption("Si vous n'arrivez pas à faire fonctionner votre microphone, "
+                   "vous ne pouvez pas participer à cette étude (il n'est pas "
+                   "possible de répondre par écrit). Dans ce cas, merci de "
+                   "fermer cette page et de contacter le support de votre "
+                   "panel.")
     st.divider()
     st.write("**Appuyez ensuite sur le bouton de démarrage ci-dessous** pour "
              "commencer. Parlez naturellement, et vous pouvez interrompre "
@@ -342,26 +413,32 @@ def step_live():
     _finish_gate()
 
 
-def step_demographics():
-    """Post-interview background questions. Plain widgets rather than st.form so
-    conditional follow-ups appear as soon as an option is picked. Household income
-    and the vote and attitude questions can all be left blank; the vote ballots
-    also carry an explicit "Je préfère ne pas répondre", because they are
-    Article 9 data. Nothing else on this page has an opt-out label."""
+def step_profile():
+    """Pre-interview profile questions: the non-political background questions,
+    asked FIRST so that the participant can be screened out (config.
+    SCREEN_OUT_RULES) before spending 20 minutes on the interview. Nothing asked
+    here is sent to the agent (CAPTURED_VARS stays empty, see live_voice), so the
+    interview still opens cold, and nothing political or economic is asked, so
+    nothing here can prime what the respondent says. Household income and the party the
+    participant feels closest to are asked here too (the latter with an
+    explanatory note; "Un autre parti", "Aucun parti" and "Je préfère ne pas
+    répondre" screen the participant out), although money and politics just before
+    an interview on what is going wrong risk priming it: they are quota variables,
+    and quotas must be decided before the interview starts. Everything on this
+    page is required (it is what screening and the quotas rest on)."""
     ss = st.session_state
     PH = "Choisissez une option"
-    st.title("Quelques dernières questions")
-    st.caption("Quelques questions de contexte pour la recherche, puis c'est "
-               "terminé.")
+    st.title("Quelques questions pour commencer")
+    st.caption("Quelques questions générales, puis l'entretien.")
 
     d = {}
     d["year_of_birth"] = st.selectbox("Année de naissance", config.DEMOG_YEARS,
-                                      index=None, placeholder=PH, key="d_yob")
+                                      index=None, placeholder=PH, key="p_yob")
     d["gender"] = st.radio("Genre", config.DEMOG_GENDER, index=None,
-                           key="d_gender")
+                           key="p_gender")
 
     in_france = st.radio("Vivez-vous en France (outre-mer compris) ?",
-                         ["Oui", "Non"], index=None, key="d_in_france")
+                         ["Oui", "Non"], index=None, key="p_in_france")
     d["in_france"] = in_france
     d["departement"] = ""
     d["country_of_residence"] = config.FRANCE if in_france == "Oui" else ""
@@ -369,26 +446,26 @@ def step_demographics():
         d["departement"] = st.selectbox("Dans quel département vivez-vous ?",
                                         config.DEPARTEMENTS, index=None,
                                         placeholder=PH,
-                                        key="d_departement") or ""
+                                        key="p_departement") or ""
     elif in_france == "Non":
         d["country_of_residence"] = st.selectbox(
             "Pays de résidence", config.COUNTRIES, index=None, placeholder=PH,
-            key="d_country_res") or ""
+            key="p_country_res") or ""
     d["departement_code"] = config.departement_code(d["departement"])
     d["country_of_residence_iso"] = config.country_code(d["country_of_residence"])
 
     d["education"] = st.radio("Diplôme le plus élevé que vous avez obtenu",
-                              config.DEMOG_EDUCATION, index=None, key="d_edu")
+                              config.DEMOG_EDUCATION, index=None, key="p_edu")
 
     d["marital_status"] = st.radio("Situation familiale", config.DEMOG_MARITAL,
-                                   index=None, key="d_marital")
+                                   index=None, key="p_marital")
     d["children"] = st.radio("Enfants de moins de 18 ans vivant dans votre foyer",
                              config.DEMOG_CHILDREN, index=None,
-                             key="d_children")
+                             key="p_children")
 
     d["country_of_birth"] = st.selectbox(
         "Pays de naissance", config.COUNTRIES, index=None, placeholder=PH,
-        key="d_country_birth") or ""
+        key="p_country_birth") or ""
     st.caption("Si vous êtes né(e) en outre-mer, choisissez France.")
     d["country_of_birth_iso"] = config.country_code(d["country_of_birth"])
     # Derived rather than asked, so it stays consistent with the selection above.
@@ -397,11 +474,118 @@ def step_demographics():
 
     d["household_income"] = st.radio(
         "Revenu mensuel net total de votre foyer, l'an dernier",
-        config.DEMOG_INCOME, index=None, format_func=_esc, key="d_income")
+        config.DEMOG_INCOME, index=None, format_func=_esc, key="p_income")
     st.caption("Tous les revenus des personnes de votre foyer additionnés, après "
-               "impôts et cotisations. Laissez vide si vous préférez ne pas "
-               "répondre.")
+               "impôts et cotisations.")
 
+    # The party the participant feels closest to, or least distant from: a quota
+    # variable, so asked here, before the interview. REQUIRED, and "Un autre
+    # parti", "Aucun parti" and "Je préfère ne pas répondre" end the participation
+    # (config.SCREEN_OUT_RULES). The screening is deliberately NOT announced next
+    # to the question, so that nobody answers to qualify. Political opinion,
+    # therefore Article 9 data.
+    st.info(config.CLOSENESS_NOTE)
+    d["party_closeness"] = st.radio(config.CLOSENESS_Q, config.DEMOG_CLOSENESS,
+                                    index=None, key="p_closeness")
+
+    if st.button("Continuer", type="primary"):
+        missing = [lbl for lbl, val in [
+            ("votre année de naissance", d["year_of_birth"]),
+            ("votre genre", d["gender"]),
+            ("si vous vivez en France", in_france),
+            ("votre diplôme le plus élevé", d["education"]),
+            ("votre situation familiale", d["marital_status"]),
+            ("les enfants vivant dans votre foyer", d["children"]),
+            ("votre pays de naissance", d["country_of_birth"]),
+            ("le revenu de votre foyer", d["household_income"]),
+            ("le parti dont vous vous sentez le plus proche",
+             d["party_closeness"]),
+        ] if not val]
+        if in_france == "Oui" and not d["departement"]:
+            missing.append("votre département")
+        if in_france == "Non" and not d["country_of_residence"]:
+            missing.append("votre pays de résidence")
+        if missing:
+            st.error("Merci de répondre à : " + ", ".join(missing) + ".")
+            return
+        ss.demographics = d
+        reason = config.screen_out_reason(d)
+        if reason:
+            ss.screened_out_reason = reason
+            _save("screened_out")
+            goto("screenout"); st.rerun()
+        # Quota check, after screening. The place is reserved here, before the
+        # interview, so that many people arriving together cannot overshoot a
+        # quota (see quota.py). If the check itself fails the participant is let
+        # through, loudly: blocking everyone would be worse.
+        if config.QUOTA_TARGETS:
+            try:
+                verdict, note = quota.try_reserve(
+                    ss.prolific_pid, config.quota_categories(d),
+                    config.QUOTA_TARGETS, total=config.SAMPLE_SIZE,
+                    phases=config.QUOTA_PHASES, relative=config.QUOTA_RELATIVE,
+                    min_stated=config.RELATIVE_MIN_STATED)
+            except Exception as exc:
+                verdict, note = "ok", f"quota check FAILED, let through: {exc}"
+                print(f"QUOTA ERROR session={ss.get('session_id')}: {exc}",
+                      flush=True)
+            ss.quota_note = note
+            if verdict == "full":
+                _save("quota_full")
+                goto("quotafull"); st.rerun()
+        _save("profile_submitted")
+        goto("live"); st.rerun()
+
+
+def step_screenout():
+    """Shown to a participant whose profile matched a screening rule. Neutral: it
+    does not say which rule. The button leads to the panel's "screen out" link,
+    which is how the panel learns the participant is not eligible. If no link is
+    configured the participant is told to close the page."""
+    st.title("Merci pour votre intérêt")
+    st.write("D'après vos réponses, vous ne correspondez pas au profil recherché "
+             "pour cette étude. Nous vous remercions du temps que vous avez "
+             "consacré à ces quelques questions.")
+    url = _panel_link(screenout_url())
+    if not url:
+        print("WARNING: SCREENOUT_URL is not set", flush=True)
+        st.write("Vous pouvez fermer cette page.")
+        return
+    st.write("Appuyez ci-dessous pour terminer.")
+    st.link_button("Quitter l'étude", url, type="primary")
+
+
+def step_quotafull():
+    """Shown to a participant whose quota is already full. Same shape as the
+    screen-out page, with the panel's "quota full" link."""
+    st.title("Merci pour votre intérêt")
+    st.write("Le nombre de participants recherchés pour votre profil est déjà "
+             "atteint, et nous ne pouvons donc pas vous proposer de participer à "
+             "l'entretien. Nous vous remercions du temps que vous avez consacré "
+             "à ces quelques questions.")
+    url = _panel_link(quotafull_url())
+    if not url:
+        print("WARNING: QUOTAFULL_URL is not set", flush=True)
+        st.write("Vous pouvez fermer cette page.")
+        return
+    st.write("Appuyez ci-dessous pour terminer.")
+    st.link_button("Quitter l'étude", url, type="primary")
+
+
+def step_demographics():
+    """Post-interview questions: the political attitude and vote questions. The
+    profile (including household income and party closeness, both quota
+    variables) was asked BEFORE the interview (step_profile), and these answers are merged into the same record.
+    They stay here so nothing political can prime the interview. All optional:
+    the vote ballots also carry an explicit "Je préfère ne pas répondre", because
+    they are Article 9 data."""
+    ss = st.session_state
+    st.title("Quelques dernières questions")
+    st.caption("Quelques questions pour la recherche, puis c'est terminé. Vous "
+               "pouvez laisser vides celles que vous préférez ne pas "
+               "renseigner.")
+
+    d = {}
     # Asked in the same spirit in the UK and US apps, before any vote question.
     d["economy"] = st.radio(config.ATT_ECONOMY_Q, config.ATT_ECONOMY,
                             index=None, key="d_economy")
@@ -413,18 +597,11 @@ def step_demographics():
 
     # Vote recall, last so that a refusal here does not colour the rest of the
     # page. Political opinion, therefore Article 9 special category data: it is
-    # deliberately absent from the required list below, and each ballot carries
-    # an explicit opt-out. Options appear in a per-respondent random order,
-    # stable across reruns because it is seeded by the session id, and the
-    # order shown is saved alongside the answer.
-    d["vote_2022_order"] = config.vote_order(ss.session_id)
-    d["vote_2022"] = st.radio(
-        "Au premier tour de l'élection présidentielle d'avril 2022, pour quel "
-        "candidat avez-vous voté ?", d["vote_2022_order"], index=None,
-        key="d_vote_2022")
-    st.caption("Vous pouvez laisser cette question vide, ou choisir « Je "
-               "préfère ne pas répondre ».")
-
+    # optional, and each ballot carries an explicit opt-out. Options appear in a
+    # per-respondent random order, stable across reruns because it is seeded by
+    # the session id, and the order shown is saved alongside the answer.
+    # Asked after the interview, as a CHECK on the quota questions: it is not a
+    # quota variable and limits nobody.
     d["vote_legislative_2024_order"] = config.legislative_order(ss.session_id)
     d["vote_legislative_2024"] = st.radio(
         "Au premier tour des élections législatives du 30 juin 2024, pour quelle "
@@ -440,8 +617,6 @@ def step_demographics():
         "tour aura lieu le 18 avril 2027.",
         config.TURNOUT_2027, index=None, key="d_turnout_2027")
 
-    d["party_closeness"] = st.radio(config.ATT_PARTY_ID_Q, config.ATT_PARTY_ID,
-                                    index=None, key="d_party_closeness")
     d["election_difference"] = st.radio(config.ATT_DIFFERENCE_Q,
                                         config.ATT_DIFFERENCE, index=None,
                                         key="d_difference")
@@ -449,52 +624,24 @@ def step_demographics():
                "préfère ne pas répondre ».")
 
     if st.button("Envoyer", type="primary"):
-        missing = [lbl for lbl, val in [
-            ("votre année de naissance", d["year_of_birth"]),
-            ("votre genre", d["gender"]),
-            ("si vous vivez en France", in_france),
-            ("votre diplôme le plus élevé", d["education"]),
-            ("votre situation familiale", d["marital_status"]),
-            ("les enfants vivant dans votre foyer", d["children"]),
-            ("votre pays de naissance", d["country_of_birth"]),
-        ] if not val]
-        if in_france == "Oui" and not d["departement"]:
-            missing.append("votre département")
-        if in_france == "Non" and not d["country_of_residence"]:
-            missing.append("votre pays de résidence")
-        if missing:
-            st.error("Merci de répondre à : " + ", ".join(missing) + ".")
-            return
-        ss.demographics = d
+        # Merged into the profile saved before the interview, one record.
+        ss.demographics = {**ss.get("demographics", {}), **d}
         _save("demographics_submitted")
         goto("done"); st.rerun()
-
-
-def _completion_code(url):
-    """Pull the cc= code out of the completion URL, so the code shown as a manual
-    fallback cannot drift out of sync with the redirect."""
-    try:
-        return parse_qs(urlparse(url).query).get("cc", [""])[0]
-    except Exception:
-        return ""
 
 
 def step_done():
     st.title("Merci 🙏")
     st.write("C'est tout, et merci d'avoir participé.")
-    url = completion_url()
+    url = _panel_link(completion_url())
     if not url:
-        # Participant is stuck: their submission will register as NOCODE.
-        print("WARNING: PROLIFIC_COMPLETION_URL is not set", flush=True)
+        # Participant is stuck: nothing registers their participation.
+        print("WARNING: COMPLETION_URL is not set", flush=True)
         return
     st.write("**Une dernière étape :** appuyez ci-dessous pour enregistrer "
-             "votre participation sur Prolific. Sans cela, elle ne sera pas "
-             "prise en compte.")
-    st.link_button("Retourner sur Prolific", url, type="primary")
-    code = _completion_code(url)
-    if code:
-        st.caption(f"Si le bouton ne fonctionne pas, saisissez ce code de "
-                   f"validation sur Prolific : **{code}**")
+             "votre participation. Sans cela, elle ne sera pas prise en "
+             "compte.")
+    st.link_button("Terminer l'étude", url, type="primary")
 
 
 # --- sidebar (dev only) ---------------------------------------------------
@@ -504,12 +651,77 @@ def sidebar():
         st.caption(f"Build: {APP_VERSION}")
         st.caption(f"Instrument: {config.WAVE['prompt_version']}")
         st.caption(f"Session: {st.session_state.get('session_id')}")
-        st.caption(f"PROLIFIC_PID: {st.session_state.get('prolific_pid') or '(none)'}")
+        st.caption(f"Participant ID: {st.session_state.get('prolific_pid') or '(none)'}")
+        st.caption(f"ID source: {st.session_state.get('participant_id_source')}")
+        _quota_panel()
+
+
+def _quota_panel():
+    """Quota counts and reset, in the debug sidebar. Locked behind ADMIN_CODE:
+    the study link is visible to every participant and ?debug=1 is easy to guess,
+    so nothing here may be open without a code."""
+    st.divider()
+    st.subheader("Quotas")
+    if not config.QUOTA_TARGETS:
+        st.caption("Quotas éteints (aucune taille d'échantillon définie : réglage "
+                   "QUOTA_SAMPLE_SIZE).")
+        return
+    code = admin_code()
+    if not code:
+        st.caption("Pour afficher et gérer les quotas, ajoutez le réglage "
+                   "ADMIN_CODE dans Azure.")
+        return
+    if st.text_input("Code administrateur", type="password",
+                     key="adm_code") != code:
+        return
+    st.caption(f"Échantillon visé : {config.SAMPLE_SIZE}. Cette session : "
+               f"{st.session_state.get('quota_note') or '(pas de contrôle)'}")
+    try:
+        sm = quota.summary()
+        held, number, tol = quota.progress(config.SAMPLE_SIZE, config.QUOTA_PHASES)
+        st.write(f"**{sm['completed']}** terminés, **{sm['in_progress']}** en "
+                 f"cours, {sm['expired']} abandonnés (places libérées).")
+        st.write(f"Places prises : **{held} / {config.SAMPLE_SIZE}**. Phase "
+                 f"**{number}** : " + ("limites levées, seul le total compte."
+                                       if tol is None else
+                                       "objectifs stricts." if not tol else
+                                       f"plafonds à objectif + {round(tol*100)} %."))
+        for var, table in quota.counts(config.QUOTA_TARGETS).items():
+            st.caption(var)
+            st.table([{"Catégorie": k, "Pris": n, "Objectif": t,
+                       "Plafond actuel": ("—" if tol is None
+                                          else quota.ceiling(t, tol)),
+                       "Reste": (max(quota.ceiling(t, tol) - n, 0)
+                                 if tol is not None else "—")}
+                      for k, (n, t) in table.items()])
+        for var, (answered, taken) in quota.counts_relative(
+                config.QUOTA_RELATIVE).items():
+            st.caption(f"{var} (part parmi les {answered} qui ont répondu avec "
+                       f"l'une des cinq familles)")
+            st.table([{"Catégorie": k, "Pris": n,
+                       "Part actuelle": (f"{n / answered * 100:.1f} %"
+                                         if answered else "—"),
+                       "Part cible": f"{config.QUOTA_RELATIVE[var][k]:.2f} %"}
+                      for k, n in taken.items()])
+        st.caption("Derniers participants")
+        st.table(quota.recent(15))
+    except Exception as exc:
+        st.error(f"Lecture des quotas impossible : {exc}")
+        return
+    st.caption("Remise à zéro : le fichier de comptage est archivé (pas "
+               "supprimé), et tous les compteurs repartent de zéro.")
+    if st.checkbox("Je confirme vouloir remettre les quotas à zéro",
+                   key="adm_confirm") and st.button("Remettre à zéro"):
+        archive = quota.reset()
+        st.success(f"Quotas remis à zéro. Archive : {archive}" if archive
+                   else "Rien à remettre à zéro.")
 
 
 # --- router ---------------------------------------------------------------
 STEPS = {
-    "gate": step_gate, "landing": step_landing, "live": step_live,
+    "gate": step_gate, "landing": step_landing, "profile": step_profile,
+    "screenout": step_screenout, "quotafull": step_quotafull,
+    "live": step_live,
     "demographics": step_demographics, "done": step_done,
 }
 

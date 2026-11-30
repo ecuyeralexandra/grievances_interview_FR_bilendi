@@ -1,9 +1,19 @@
 """Secret resolution: Streamlit secrets first, then environment variables.
 
-Three secrets are read, and nothing else:
-  PASSCODE                 gates the link
-  ELEVENLABS_AGENT_ID      the agent that runs the interview (required)
-  PROLIFIC_COMPLETION_URL  the redirect that registers the submission
+Secrets read:
+  PASSCODE              gates the link
+  ELEVENLABS_AGENT_ID   the agent that runs the interview (required)
+  COMPLETION_URL        the panel's "complete" redirect, written as given by the
+                        panel, i.e. with %SPM_PANELIST_ID% left in it (Bilendi).
+                        The old name PROLIFIC_COMPLETION_URL is still read if
+                        COMPLETION_URL is not set.
+  SCREENOUT_URL         the panel's "screen out" redirect: participants who do not
+                        qualify, and those whose microphone does not work
+  ADMIN_CODE            unlocks the quota panel (counts, reset) in the debug sidebar
+  QUOTA_SAMPLE_SIZE     optional: switches the quotas on, with this many completed
+                        interviews as the target (see config.SAMPLE_SIZE)
+  QUOTAFULL_URL         the panel's "quota full" redirect: participants whose
+                        quota is already full (same %SPM_PANELIST_ID% convention)
 
 Two more are optional:
   ELEVENLABS_API_KEY  server-side interview verification. REQUIRED in the field:
@@ -52,10 +62,32 @@ def elevenlabs_agent_id():
 
 
 def completion_url():
-    """Prolific completion redirect, e.g.
-    https://app.prolific.com/submissions/complete?cc=XXXXXXXX
-    Not in the repo: it is study-specific and changes every wave."""
-    return _secret("PROLIFIC_COMPLETION_URL")
+    """The panel's "complete" redirect TEMPLATE, e.g. (Bilendi)
+    https://survey.maximiles.com/complete?p=XXXXXX_XXXXXXXX&m=%SPM_PANELIST_ID%
+    app.py replaces %SPM_PANELIST_ID% with the participant's id. Not in the repo:
+    it is study-specific. Falls back to the old Prolific setting name."""
+    return _secret("COMPLETION_URL") or _secret("PROLIFIC_COMPLETION_URL")
+
+
+def screenout_url():
+    """The panel's "screen out" redirect template (same %SPM_PANELIST_ID%
+    convention), used for a participant who cannot do the interview because
+    their microphone does not work. Optional."""
+    return _secret("SCREENOUT_URL")
+
+
+def quotafull_url():
+    """The panel's "quota full" redirect template (same %SPM_PANELIST_ID%
+    convention). Bilendi counts no quotas itself: this study does, and sends a
+    participant here when their quota is full."""
+    return _secret("QUOTAFULL_URL")
+
+
+def admin_code():
+    """Code that unlocks the quota panel (counts, journal, reset) in the debug
+    sidebar. Without it the panel stays locked, because the study link (with its
+    pc= passcode) is visible to every participant, and ?debug=1 is easy to guess."""
+    return _secret("ADMIN_CODE")
 
 
 def elevenlabs_api_key():

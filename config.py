@@ -46,9 +46,11 @@ version controlled here. For this build the dashboard agent must be set to
 French (prompt, first message, language and a voice that speaks French well).
 """
 
+import os
 import random
 import re
 import unicodedata
+from datetime import datetime
 
 # --- Demographics (asked AFTER the interview) ------------------------------
 # French wording. Everything is asked after the interview: there is no
@@ -121,6 +123,213 @@ def departement_code(label: str) -> str:
     collectivities option."""
     return DEPARTEMENT_CODES.get(label, "")
 
+
+# --- Screening, applied to the PROFILE answers before the interview ---------
+# Each rule is (reason_code, test). test receives the profile dict (the keys
+# asked on the pre-interview page: year_of_birth, gender, in_france,
+# departement, country_of_residence, education, marital_status, children,
+# country_of_birth, born_france) and returns True when the participant should be
+# SCREENED OUT. The first rule that matches wins; its code is saved with the
+# record and the participant is sent to the panel's "screen out" link.
+#
+# EMPTY ON PURPOSE: no one is screened out until the criteria are decided. Add
+# rules here, for example:
+#   ("not_in_france", lambda p: p.get("in_france") == "Non"),
+#   ("under_age",     lambda p: int(p["year_of_birth"]) > 2008),
+# Quotas (age, sex, region) are normally managed by the panel, not here.
+SCREEN_OUT_RULES = [
+]
+
+
+def screen_out_reason(profile: dict):
+    """The reason code of the first matching screening rule, or None."""
+    for code, test in SCREEN_OUT_RULES:
+        try:
+            if test(profile):
+                return code
+        except Exception:
+            continue          # a rule that cannot be evaluated never screens out
+    return None
+
+
+# Monthly NET household income, in euros, in seven bands (what households actually
+# know). The panel (Bilendi) wants three ANNUAL groups for its quota: Low under
+# 21 000 euros a year, Medium 21 000 to 39 000, High over 39 000, i.e. 1 750 and
+# 3 250 euros a month. The bands below have those two limits as band edges, so
+# every answer falls cleanly in one group (INCOME_GROUP_OF_ANSWER). The earlier
+# limits at 1 800 and 3 500 euros would have split two bands between groups.
+# Annual = 12 x monthly: a 13th month or bonuses are not counted. "Net" and
+# "household" are our reading of the panel's "per year": to be confirmed.
+# Optional-looking but required on the profile page (it is a quota variable).
+DEMOG_INCOME = [
+    "Moins de 1 200 €",
+    "De 1 200 € à 1 749 €",
+    "De 1 750 € à 2 599 €",
+    "De 2 600 € à 3 249 €",
+    "De 3 250 € à 4 999 €",
+    "De 5 000 € à 7 499 €",
+    "7 500 € ou plus",
+    "Je ne sais pas",
+]
+INCOME_LOW = "Bas (moins de 21 000 € par an)"
+INCOME_MEDIUM = "Moyen (de 21 000 € à 39 000 € par an)"
+INCOME_HIGH = "Élevé (plus de 39 000 € par an)"
+INCOME_GROUP_OF_ANSWER = {
+    DEMOG_INCOME[0]: INCOME_LOW, DEMOG_INCOME[1]: INCOME_LOW,
+    DEMOG_INCOME[2]: INCOME_MEDIUM, DEMOG_INCOME[3]: INCOME_MEDIUM,
+    DEMOG_INCOME[4]: INCOME_HIGH, DEMOG_INCOME[5]: INCOME_HIGH,
+    DEMOG_INCOME[6]: INCOME_HIGH,
+}   # "Je ne sais pas" is in no group, so it is not limited
+
+# --- Quotas ------------------------------------------------------------------
+# Bilendi counts no quotas: this study does (see quota.py). Each variable is
+# limited on its own (marginal quotas, not crossed): a participant is sent to
+# "quota full" if ANY of their categories has reached its target.
+#
+# PARTY CLOSENESS: "the party you feel closest to, or least distant from", five
+# families. Shares from the latest voting-intention poll for the 2027 presidential
+# election: OpinionWay for CNews, fieldwork 25-26 November 2026, 912 registered
+# voters, of whom 632 certain to vote and 596 expressing a vote; the published
+# column (weighted on sociodemographics + 2022 presidential vote + 2024 legislative
+# vote), in % of expressed votes:
+#   LFI/Écologistes/PCF/LO      Arthaud 1 + Mélenchon 16 + Roussel 2 + Tondelier 1 = 20
+#   PS/Place publique           Glucksmann 10 + Bouamrane <1                     = 10
+#   Renaissance/Horizons        Attal 4 + Philippe 8                             = 12
+#   LR/Nouvelle Énergie         Retailleau 4 + Lisnard 12                        = 16
+#   RN/DLF/Reconquête           Le Pen 33 + Dupont-Aignan 2 + Zemmour 3          = 38
+#   not in any family           Villepin 2 + Riner 2                             =  4
+# The five families add up to 96, so they are rescaled to 100 (x 100/96): see
+# QUOTA_PERCENT["party_closeness"]. Everyone admitted to the interview belongs to
+# one of the five, because "Un autre parti", "Aucun parti", "Je préfère ne pas
+# répondre" and a blank answer are all screened out (SCREEN_OUT_RULES below), so
+# these are ordinary quotas on the whole sample. Voting intentions are not party
+# closeness, so this is a proxy.
+CL_1 = "La France insoumise, Les Écologistes, Parti communiste, Lutte ouvrière"
+CL_2 = "Parti socialiste, Place publique"
+CL_3 = "Renaissance, Horizons"
+CL_4 = "Les Républicains, Nouvelle Énergie"
+CL_5 = "Rassemblement national, Debout la France, Reconquête"
+CL_OTHER = "Un autre parti"
+CL_NONE = "Aucun parti"
+CLOSENESS_Q = ("De quel parti ou courant politique vous sentez-vous le plus "
+               "proche, ou le moins éloigné ?")
+# The message shown with the question: it says plainly that the classification is
+# rough and why the question is asked. It deliberately does NOT say that some
+# answers end the participation (see SCREEN_OUT_RULES): announcing a screening
+# criterion invites people to answer what qualifies rather than what is true.
+CLOSENESS_NOTE = (
+    "**À titre indicatif.** Cette question sert uniquement à situer, le plus "
+    "justement possible, où vous vous placeriez sur l'échiquier politique. Nous "
+    "savons que ces cinq regroupements sont grossiers : ils ne reflètent pas "
+    "toute la diversité des sensibilités politiques, et il se peut que vous ne "
+    "vous reconnaissiez pleinement dans aucun d'eux. Choisissez simplement celui "
+    "dont vous vous sentez le plus proche, ou le moins éloigné.")
+# Left to right, as the French election studies list parties; not randomised.
+DEMOG_CLOSENESS = [CL_1, CL_2, CL_3, CL_4, CL_5, CL_OTHER, CL_NONE, PREFER_NOT]
+
+# SCREENING: these three answers end the participation at the profile page (the
+# participant is sent to the panel's "screen out" link). A blank answer is not
+# allowed (app.step_profile asks for an answer), so no one gets past the question
+# without one of the five families.
+SCREEN_OUT_RULES.append(
+    ("party_not_in_families",
+     lambda p: p.get("party_closeness") in (CL_OTHER, CL_NONE, PREFER_NOT)))
+
+# SWITCH: quotas are OFF until a sample size is set: the number of completed
+# interviews wanted. Set it with the Azure setting QUOTA_SAMPLE_SIZE (no code
+# change needed, and removing the setting switches the quotas off again), or put a
+# number in SAMPLE_SIZE_DEFAULT here. The targets are the percentages below
+# applied to it, rounded, with a minimum of 1.
+SAMPLE_SIZE_DEFAULT = None
+
+
+def _sample_size():
+    try:
+        return int(os.environ.get("QUOTA_SAMPLE_SIZE", "")) or SAMPLE_SIZE_DEFAULT
+    except ValueError:
+        return SAMPLE_SIZE_DEFAULT
+
+
+SAMPLE_SIZE = _sample_size()
+
+# SOFTNESS AT THE END. Strict targets on five variables at once can stall the last
+# participants for ever (the few open cells are the rare ones). So the limits relax
+# as the sample fills, and a total cap ends the recruitment. "Filled" counts
+# participants who completed plus those doing the interview now.
+#   from   0 % filled : targets are strict
+#   from  75 % filled : each category may go 20 % above its target
+#   from  95 % filled : no category limit; only the total counts
+# and nobody is admitted once SAMPLE_SIZE places are held. Each entry is
+# (share of the sample filled, tolerance); None means no category limit.
+QUOTA_PHASES = [(0.0, 0.0), (0.75, 0.20), (0.95, None)]
+
+# The population shares (percent of the sample) per variable.
+#  gender_age: gender CROSSED with age (4 age groups, 7 panel bands merged), so
+#      that each combination has its own target (Femme x 18-34, Homme x 75 et
+#      plus, ...): 8 cells. The shares are INSEE's population at 1 January 2026
+#      by sex and age (18 and over, 18-19 taken as 2/5 of the 15-19 group),
+#      adjusted (iterative proportional fitting) so that their totals match the
+#      panel's gender and age figures exactly: women 52.13 %, and 18-34 24.86 %,
+#      35-54 31.79 %, 55-74 29.87 %, 75+ 13.47 %. Gender and age have no separate
+#      quota: the cells add up to them.
+#  region (13 regions merged into 5): the panel's population figures for France.
+#  income: the panel's three annual groups (30 / 50 / 20); the seven monthly
+#      answers are mapped onto them by INCOME_GROUP_OF_ANSWER.
+#  party_closeness: the five families, rescaled to 100 % (see the block above).
+# Categories with no entry are NOT limited: gender "Autre" (so no gender_age
+# cell), income "Je ne sais pas", overseas residents, and for the vote question anyone who answered "je ne
+# m'en souviens pas", "je n'étais pas en droit de voter", "je préfère ne pas
+# répondre", or left it blank.
+QUOTA_PERCENT = {
+    "gender_age": {
+        "Femme × 18-34": 12.35, "Femme × 35-54": 16.20,
+        "Femme × 55-74": 15.61, "Femme × 75 et plus": 7.97,
+        "Homme × 18-34": 12.51, "Homme × 35-54": 15.59,
+        "Homme × 55-74": 14.26, "Homme × 75 et plus": 5.50,
+    },
+    "region_group": {"Île-de-France": 17.96, "Nord-Est": 20.80, "Ouest": 19.47,
+                     "Sud-Ouest": 18.43, "Sud-Est": 20.32},
+    "income": {INCOME_LOW: 30.0, INCOME_MEDIUM: 50.0, INCOME_HIGH: 20.0},
+    "party_closeness": {CL_1: 20.83, CL_2: 10.42, CL_3: 12.50, CL_4: 16.67,
+                        CL_5: 39.58},
+}
+
+# Share-based quotas for variables only part of the sample answers: not used now
+# (every admitted participant answers the party question), kept for quota.py.
+RELATIVE_MIN_STATED = 30
+QUOTA_RELATIVE = {}
+
+AGE_GROUPS = [("18-34", 18, 34), ("35-54", 35, 54), ("55-74", 55, 74),
+              ("75 et plus", 75, 150)]
+
+# Five regional groups, by departement code. Metropolitan regions grouped as:
+#   Île-de-France
+#   Nord-Est   = Hauts-de-France + Grand Est + Bourgogne-Franche-Comté
+#   Ouest      = Bretagne + Pays de la Loire + Normandie + Centre-Val de Loire
+#   Sud-Ouest  = Nouvelle-Aquitaine + Occitanie
+#   Sud-Est    = Auvergne-Rhône-Alpes + Provence-Alpes-Côte d'Azur + Corse
+# The overseas departements (3.01 % of the panel's population) belong to no group
+# and are not limited.
+_REGIONS = {
+    "Île-de-France": ["75", "77", "78", "91", "92", "93", "94", "95"],
+    "Nord-Est": ["02", "59", "60", "62", "80",                       # Hauts-de-France
+                 "08", "10", "51", "52", "54", "55", "57", "67", "68", "88",  # Grand Est
+                 "21", "25", "39", "58", "70", "71", "89", "90"],    # Bourgogne-FC
+    "Ouest": ["22", "29", "35", "56",                                # Bretagne
+              "44", "49", "53", "72", "85",                          # Pays de la Loire
+              "14", "27", "50", "61", "76",                          # Normandie
+              "18", "28", "36", "37", "41", "45"],                   # Centre-VdL
+    "Sud-Ouest": ["16", "17", "19", "23", "24", "33", "40", "47", "64", "79",
+                  "86", "87",                                        # Nouvelle-Aquitaine
+                  "09", "11", "12", "30", "31", "32", "34", "46", "48", "65",
+                  "66", "81", "82"],                                 # Occitanie
+    "Sud-Est": ["01", "03", "07", "15", "26", "38", "42", "43", "63", "69",
+                "73", "74",                                          # Auvergne-Rhône-Alpes
+                "04", "05", "06", "13", "83", "84",                  # PACA
+                "2A", "2B"],                                         # Corse
+}
+REGION_GROUP_OF_DEPARTEMENT = {code: group for group, codes in _REGIONS.items()
+                               for code in codes}
 
 # --- Vote recall, 2022 presidential election, first round -------------------
 # Reference election: the first round of the French presidential election of
@@ -219,6 +428,55 @@ def legislative_order(seed: str) -> list:
                          "legislative" + seed)
 
 
+# --- Quota helpers -----------------------------------------------------------
+def quota_targets(sample_size):
+    """{variable: {category: maximum completes}} from QUOTA_PERCENT and the
+    wanted sample size: rounded, never below 1. Empty when no size is set,
+    which switches the quotas off."""
+    if not sample_size:
+        return {}
+    return {var: {cat: max(1, round(pct * sample_size / 100)) for cat, pct in table.items()}
+            for var, table in QUOTA_PERCENT.items()}
+
+
+QUOTA_TARGETS = quota_targets(SAMPLE_SIZE)
+
+
+def age_group(year_of_birth):
+    """Age band label for a birth year, or None. Age is computed as this year
+    minus the birth year, so it can be one year too high before the birthday."""
+    try:
+        age = datetime.now().year - int(year_of_birth)
+    except (TypeError, ValueError):
+        return None
+    for label, low, high in AGE_GROUPS:
+        if low <= age <= high:
+            return label
+    return None
+
+
+def _gender_age(gender, age_grp):
+    """The crossed gender x age cell, or None when either is missing or the
+    gender is not Femme or Homme (such participants are not limited)."""
+    if gender in ("Femme", "Homme") and age_grp:
+        return f"{gender} × {age_grp}"
+    return None
+
+
+def quota_categories(profile: dict) -> dict:
+    """The quota variables for one participant, from their profile answers."""
+    return {
+        "gender": profile.get("gender"),
+        "age_group": age_group(profile.get("year_of_birth")),
+        "gender_age": _gender_age(profile.get("gender"),
+                                  age_group(profile.get("year_of_birth"))),
+        "region_group": REGION_GROUP_OF_DEPARTEMENT.get(
+            profile.get("departement_code")),
+        "income": INCOME_GROUP_OF_ANSWER.get(profile.get("household_income")),
+        "party_closeness": profile.get("party_closeness"),
+    }
+
+
 # --- 2027 presidential election: turnout intention --------------------------
 # Replaces the US midterm block. First round 18 April 2027, second round 2 May.
 # There is no pre/post phase logic: the question is an intention for an election
@@ -261,21 +519,6 @@ DEMOG_MARITAL = [
 ]
 
 DEMOG_CHILDREN = ["0", "1", "2", "3", "4", "5 ou plus"]
-
-# Monthly NET household income, in euros. The US build asked annual pre-tax
-# income; monthly net is the figure French households actually know. Bands are
-# spread around the national median household income (roughly 2 500 euros a
-# month, net). Optional, no explicit opt-out label beyond "Je ne sais pas".
-DEMOG_INCOME = [
-    "Moins de 1 200 €",
-    "De 1 200 € à 1 799 €",
-    "De 1 800 € à 2 599 €",
-    "De 2 600 € à 3 499 €",
-    "De 3 500 € à 4 999 €",
-    "De 5 000 € à 7 499 €",
-    "7 500 € ou plus",
-    "Je ne sais pas",
-]
 
 # --- Countries --------------------------------------------------------------
 # (French name, ISO 3166-1 alpha-2 code). Codes are stored alongside the name in
