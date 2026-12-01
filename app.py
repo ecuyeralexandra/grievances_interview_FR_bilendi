@@ -419,24 +419,6 @@ def step_live():
     st.caption("Un casque ou des écouteurs sont préférables : la voix de "
                "l'intervieweur n'est alors pas captée par votre propre "
                "microphone.")
-    # A participant whose microphone does not work cannot take part (there is no
-    # typing fallback): give them a way out rather than leaving them stuck. The
-    # panel's "screen out" link is used for this; confirm with the panel that it
-    # is the right one for a technical failure. The click cannot be recorded
-    # from here (a link button leaves the app).
-    so_link = _panel_link(screenout_url())
-    if so_link:
-        st.caption("Si vous n'arrivez pas à faire fonctionner votre microphone, "
-                   "vous ne pouvez pas participer à cette étude (il n'est pas "
-                   "possible de répondre par écrit). Dans ce cas, utilisez le "
-                   "bouton ci-dessous pour quitter l'étude.")
-        st.link_button("Je n'arrive pas à utiliser mon microphone", so_link)
-    else:
-        st.caption("Si vous n'arrivez pas à faire fonctionner votre microphone, "
-                   "vous ne pouvez pas participer à cette étude (il n'est pas "
-                   "possible de répondre par écrit). Dans ce cas, merci de "
-                   "fermer cette page et de contacter le support de votre "
-                   "panel.")
     st.divider()
     st.write("**Appuyez ensuite sur le bouton de démarrage ci-dessous** pour "
              "commencer. Parlez naturellement, et vous pouvez interrompre "
