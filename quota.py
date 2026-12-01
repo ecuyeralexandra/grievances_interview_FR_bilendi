@@ -48,6 +48,17 @@ except ImportError:            # not Linux: no locking, fine for local tests onl
 
 LEDGER = Path(os.environ.get("QUOTA_LEDGER", "/home/interviews/quota_ledger.jsonl"))
 
+# MANUAL SOFTNESS. The quotas are strict by default and relax only when the person
+# running the study says so, from the admin panel. The choice is stored here, per
+# quota variable, and read at every reservation, so a change applies at once to
+# every new participant. A variable absent from the file follows the automatic
+# schedule (strict). Values: a tolerance (0.0 = strict, 0.1 = ceilings 10 % above
+# the targets, ...) or null = no limit at all on that variable.
+SETTINGS = Path(os.environ.get("QUOTA_SETTINGS",
+                               "/home/interviews/quota_settings.json"))
+LEVELS = [("Strict", 0.0), ("+10 %", 0.10), ("+20 %", 0.20), ("+30 %", 0.30),
+          ("Libre (aucune limite)", None)]
+
 # A started interview holds its place this long. Longer than the interview (about
 # 20 minutes) plus the time to answer the final questions.
 RESERVATION_SECS = 90 * 60
@@ -118,8 +129,42 @@ def ceiling(target, tolerance):
     return max(target, math.ceil(target * (1 + tolerance)))
 
 
+def load_settings():
+    """{variable: tolerance or None} set by hand in the admin panel; {} when none
+    (everything strict) or when the file cannot be read."""
+    try:
+        return json.loads(SETTINGS.read_text(encoding="utf-8")).get("tolerance", {})
+    except Exception:
+        return {}
+
+
+def save_settings(tolerance, now=None):
+    """Store the manual softness: {variable: tolerance or None}. Keeps a short
+    history of changes in the same file. Written to a temporary file then renamed,
+    so a participant arriving at that moment never reads half a file."""
+    now = time.time() if now is None else now
+    with _Lock():
+        try:
+            history = json.loads(SETTINGS.read_text(encoding="utf-8")).get("history", [])
+        except Exception:
+            history = []
+        history.append({"t": now, "tolerance": tolerance})
+        tmp = SETTINGS.with_name(SETTINGS.name + ".tmp")
+        tmp.write_text(json.dumps({"tolerance": tolerance, "history": history[-30:]},
+                                  ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(SETTINGS)
+
+
+def effective_tolerance(var, n_active, total, phases, manual):
+    """The tolerance in force for one variable: the manual setting if there is one,
+    otherwise the automatic phase."""
+    if var in manual:
+        return manual[var]
+    return phase_of(n_active, total, phases)[1]
+
+
 def try_reserve(pid, cats, targets, now=None, total=None, phases=None,
-                relative=None, min_stated=30):
+                relative=None, min_stated=30, overrides=None):
     """Take a place for this participant, or report the quota is full.
 
     cats: {variable: category} for this participant, e.g. {"gender": "Femme"}.
@@ -137,6 +182,8 @@ def try_reserve(pid, cats, targets, now=None, total=None, phases=None,
     share above its percent (plus the tolerance of the current phase, and rounded
     up). Not applied until min_stated participants have answered, so the first
     few cannot lock anything.
+    overrides: {variable: tolerance or None}, the manual softness; read from the
+    settings file when not given (see load_settings).
     Returns ("ok", note) or ("full", reason)."""
     now = time.time() if now is None else now
     with _Lock():
@@ -145,19 +192,26 @@ def try_reserve(pid, cats, targets, now=None, total=None, phases=None,
             return "ok", "already counted"
         n_active = len(active)
         if total and n_active >= total:
+            _append({"pid": pid, "t": now, "status": "refused", "var": "total"})
             return "full", f"total ({n_active}/{total})"
         number, tol = phase_of(n_active, total, phases)
+        manual = overrides if overrides is not None else load_settings()
+        for var, table in targets.items():
+            t_var = manual[var] if var in manual else tol
+            if t_var is None:
+                continue
+            value = cats.get(var)
+            target = table.get(value)
+            if target is None:
+                continue
+            cap = ceiling(target, t_var)
+            n = sum(1 for e in active.values()
+                    if (e.get("cats") or {}).get(var) == value)
+            if n >= cap:
+                _append({"pid": pid, "t": now, "status": "refused", "var": var,
+                         "value": value})
+                return "full", f"{var}={value} ({n}/{cap})"
         if tol is not None:
-            for var, table in targets.items():
-                value = cats.get(var)
-                target = table.get(value)
-                if target is None:
-                    continue
-                cap = ceiling(target, tol)
-                n = sum(1 for e in active.values()
-                        if (e.get("cats") or {}).get(var) == value)
-                if n >= cap:
-                    return "full", f"{var}={value} ({n}/{cap})"
             for var, table in (relative or {}).items():
                 share = table.get(cats.get(var))
                 if share is None:
@@ -284,4 +338,25 @@ def counts_relative(relative, now=None):
         out[var] = (len(stated),
                     {cat: sum(1 for e in stated if e["cats"].get(var) == cat)
                      for cat in table})
+    return out
+
+
+def refusals(hours=48, now=None):
+    """{(variable, category): number of participants refused} over the last
+    `hours` hours, so the person running the study can see WHICH quota is turning
+    people away before deciding what to relax. Read-only. "total" is the overall
+    cap. Each refused attempt counts once, even if the same person tries again."""
+    now = time.time() if now is None else now
+    with _Lock():
+        entries = _read()
+    seen, out = set(), {}
+    for e in entries:
+        if e.get("status") != "refused" or now - e.get("t", 0) > hours * 3600:
+            continue
+        key = (e.get("pid"), e.get("var"), e.get("value"))
+        if key in seen:
+            continue
+        seen.add(key)
+        k = (e.get("var"), e.get("value"))
+        out[k] = out.get(k, 0) + 1
     return out

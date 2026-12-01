@@ -55,7 +55,7 @@ from datetime import datetime
 # app.py refuses to start when this does not match the version it expects, so a
 # config.py and an app.py from different deliveries fail with a clear message
 # instead of misbehaving (wrong quotas, a panel that cannot read).
-CONFIG_VERSION = "2026-11-30-two-quotas"
+CONFIG_VERSION = "2026-12-01-strict-four-quotas"
 
 # --- Demographics (asked AFTER the interview) ------------------------------
 # French wording. Everything is asked after the interview: there is no
@@ -204,7 +204,7 @@ INCOME_GROUP_OF_ANSWER = {
 #   RN/DLF/Reconquête           Le Pen 33 + Dupont-Aignan 2 + Zemmour 3          = 38
 #   not in any family           Villepin 2 + Riner 2                             =  4
 # The five families add up to 96, so they are rescaled to 100 (x 100/96): see
-# MONITOR_PERCENT["party_closeness"]. Everyone admitted to the interview belongs to
+# QUOTA_PERCENT["party_closeness"]. Everyone admitted to the interview belongs to
 # one of the five, because "Un autre parti", "Aucun parti", "Je préfère ne pas
 # répondre" and a blank answer are all screened out (SCREEN_OUT_RULES below), so
 # these are ordinary quotas on the whole sample. Voting intentions are not party
@@ -257,64 +257,61 @@ def _sample_size():
 
 SAMPLE_SIZE = _sample_size()
 
-# SOFTNESS AT THE END. Strict targets on five variables at once can stall the last
-# participants for ever (the few open cells are the rare ones). So the limits relax
-# as the sample fills, and a total cap ends the recruitment. "Filled" counts
-# participants who completed plus those doing the interview now.
-#   from   0 % filled : targets are strict
-#   from  75 % filled : each category may go 20 % above its target
-#   from  95 % filled : no category limit; only the total counts
-# and nobody is admitted once SAMPLE_SIZE places are held. Each entry is
-# (share of the sample filled, tolerance); None means no category limit.
-QUOTA_PHASES = [(0.0, 0.0), (0.75, 0.20), (0.95, None)]
+# STRICT QUOTAS, NO AUTOMATIC SOFTNESS. Each category stops admitting people once it
+# reaches its target, and nobody is admitted once SAMPLE_SIZE places are held
+# (completed plus in progress). Nothing relaxes by itself. The ONLY way to relax is
+# MANUALLY, from the admin panel (debug sidebar, behind ADMIN_CODE): for each quota
+# variable, "Strict", "+10 %", "+20 %", "+30 %" or "Libre" (no limit on that
+# variable). That setting is stored in quota_settings.json and applies at once to
+# every new participant (see quota.py). QUOTA_PHASES below is the AUTOMATIC schedule
+# and is left strict on purpose; entries are (share of the sample filled,
+# tolerance), None meaning no category limit.
+QUOTA_PHASES = [(0.0, 0.0)]
 
 # The population shares (percent of the sample) per variable.
-#  gender_age: gender CROSSED with age (4 age groups, 7 panel bands merged), so
-#      that each combination has its own target (Femme x 18-34, Homme x 75 et
-#      plus, ...): 8 cells. The shares are INSEE's population at 1 January 2026
-#      by sex and age (18 and over, 18-19 taken as 2/5 of the 15-19 group),
-#      adjusted (iterative proportional fitting) so that their totals match the
-#      panel's gender and age figures exactly: women 52.13 %, and 18-34 24.86 %,
-#      35-54 31.79 %, 55-74 29.87 %, 75+ 13.47 %. Gender and age have no separate
-#      quota: the cells add up to them.
-#  region (13 regions merged into 5): the panel's population figures for France.
+#  gender_age: gender CROSSED with age, 5 age groups: 10 cells, so each combination
+#      has its own target. Shares supplied by the panel (Bilendi) for France; they
+#      add up to the panel's gender totals (women 52.13 %, men 47.87 %) and age
+#      totals (18-29 17.43 %, 30-39 15.34 %, 40-49 15.61 %, 50-59 16.35 %, 60+
+#      35.27 %). Gender and age have no separate quota: the cells add up to them.
+#  region_group (13 regions merged into 5): the panel's population figures.
 #  income: the panel's three annual groups (30 / 50 / 20); the seven monthly
 #      answers are mapped onto them by INCOME_GROUP_OF_ANSWER.
-#  party_closeness: the five families, rescaled to 100 % (see the block above);
-#      MONITOR_PERCENT, not a limit, like income.
-# Categories with no entry are NOT limited: gender "Autre" (so no gender_age
-# cell), income "Je ne sais pas", overseas residents, and for the vote question anyone who answered "je ne
-# m'en souviens pas", "je n'étais pas en droit de voter", "je préfère ne pas
-# répondre", or left it blank.
-# LIMITS: only these variables limit who is admitted.
+#  party_closeness: the five families from the latest voting-intention poll,
+#      rescaled to 100 % (see the block above). "Un autre parti", "Aucun parti" and
+#      "Je préfère ne pas répondre" are screened out, so everyone admitted is in one.
+# Categories with no entry are NOT limited: gender "Autre" (so no gender_age cell),
+# income "Je ne sais pas", overseas residents.
 QUOTA_PERCENT = {
     "gender_age": {
-        "Femme × 18-34": 12.35, "Femme × 35-54": 16.20,
-        "Femme × 55-74": 15.61, "Femme × 75 et plus": 7.97,
-        "Homme × 18-34": 12.51, "Homme × 35-54": 15.59,
-        "Homme × 55-74": 14.26, "Homme × 75 et plus": 5.50,
+        "Femme × 18-29": 8.58, "Femme × 30-39": 7.82, "Femme × 40-49": 7.96,
+        "Femme × 50-59": 8.30, "Femme × 60 et plus": 19.49,
+        "Homme × 18-29": 8.85, "Homme × 30-39": 7.53, "Homme × 40-49": 7.65,
+        "Homme × 50-59": 8.05, "Homme × 60 et plus": 15.78,
     },
     "region_group": {"Île-de-France": 17.96, "Nord-Est": 20.80, "Ouest": 19.47,
                      "Sud-Ouest": 18.43, "Sud-Est": 20.32},
-}
-
-# MONITORING ONLY: income and party closeness limit NOBODY (too many quotas for
-# 300 interviews), but the admin panel shows how each fills against these
-# reference shares, so the sample can be checked and weighted afterwards. To make
-# one of them a limit again, move its entry into QUOTA_PERCENT above.
-MONITOR_PERCENT = {
     "income": {INCOME_LOW: 30.0, INCOME_MEDIUM: 50.0, INCOME_HIGH: 20.0},
     "party_closeness": {CL_1: 20.83, CL_2: 10.42, CL_3: 12.50, CL_4: 16.67,
                         CL_5: 39.58},
 }
+
+# Variables that are only FOLLOWED in the admin panel, without limiting anyone, as
+# {variable: {category: reference share}}. None at the moment: all four are quotas.
+MONITOR_PERCENT = {}
+
+# How the quota variables are named in the admin panel.
+QUOTA_LABELS = {"gender_age": "Genre × âge", "region_group": "Région",
+                "income": "Revenu du foyer",
+                "party_closeness": "Proximité politique"}
 
 # Share-based quotas for variables only part of the sample answers: not used now,
 # kept for quota.py.
 RELATIVE_MIN_STATED = 30
 QUOTA_RELATIVE = {}
 
-AGE_GROUPS = [("18-34", 18, 34), ("35-54", 35, 54), ("55-74", 55, 74),
-              ("75 et plus", 75, 150)]
+AGE_GROUPS = [("18-29", 18, 29), ("30-39", 30, 39), ("40-49", 40, 49),
+              ("50-59", 50, 59), ("60 et plus", 60, 150)]
 
 # Five regional groups, by departement code. Metropolitan regions grouped as:
 #   Île-de-France
@@ -489,7 +486,7 @@ def quota_categories(profile: dict) -> dict:
         "income": INCOME_GROUP_OF_ANSWER.get(profile.get("household_income")),
         "party_closeness": (profile.get("party_closeness")
                             if profile.get("party_closeness")
-                            in MONITOR_PERCENT["party_closeness"] else None),
+                            in QUOTA_PERCENT["party_closeness"] else None),
     }
 
 

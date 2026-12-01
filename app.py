@@ -35,7 +35,14 @@ from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
 # Saved in every session record. v0.3 is the first French build: it asks
 # French demographics and vote recall (see config.py), and saves them under
 # renamed keys. Records stamped v0.2 are the US version, v0.1 the UK version.
-APP_VERSION = "v0.16-grievances-fr-bilendi-consent-boxes-no-duplicates"
+APP_VERSION = "v0.19-grievances-fr-bilendi-vote2022-check"
+# Must equal config.CONFIG_VERSION; checked at the top of main().
+CONFIG_VERSION_EXPECTED = "2026-12-01-strict-four-quotas"
+# What app.py needs from quota.py: a quota.py from an older delivery lacks some.
+QUOTA_FUNCTIONS_NEEDED = ("try_reserve", "mark_completed", "counts", "summary",
+                          "recent", "reset", "progress", "ceiling",
+                          "counts_relative", "load_settings", "save_settings", "refusals",
+                          "effective_tolerance", "LEVELS")
 
 # --- panel (Bilendi) --------------------------------------------------------
 # The panel adds the participant's id to the study link. Names it may arrive
@@ -94,12 +101,15 @@ nous ne testons pas vos connaissances. Avant de commencer :
   moment en quittant la plateforme, sans avoir à vous justifier. Si vous n'êtes
   pas à l'aise pour aborder des sujets liés à votre opinion sur votre pays,
   merci de ne pas participer.
-- **L'étude porte sur vos opinions politiques**, notamment sur la façon dont vous avez voté aux élections
-  législatives de 2024, et sur votre intention de voter à l'élection présidentielle
-  de 2027.
-  Vous pouvez refuser de répondre à n'importe quelle question. Lorsque
-  vous
-  répondez, dites ce que vous pensez réellement, avec vos propres mots.
+- Avant l'entretien, nous vous posons quelques questions générales. Si votre profil ne correspond pas à
+  celui recherché pour cette étude, ou si le nombre de participants recherchés
+  pour votre profil est déjà atteint, la participation s'arrête à ce stade et
+  vous êtes redirigé(e).
+- **L'étude porte sur vos opinions politiques**, notamment sur le parti dont vous
+  vous sentez le plus proche, sur la façon dont vous avez voté à l'élection
+  présidentielle de 2022 et aux élections législatives de 2024, et sur votre
+  intention de voter à l'élection présidentielle de 2027. Lorsque vous
+  répondez, dites ce que vous pensez réellement, avec vos propres mots. 
 - La conversation est menée à l'aide de services d'IA d'ElevenLabs, qui gère la
   voix, et d'Anthropic, dont le modèle Claude conduit l'entretien. Comme la
   conversation passe par leurs services, ElevenLabs et Anthropic peuvent y avoir
@@ -120,22 +130,18 @@ nous ne testons pas vos connaissances. Avant de commencer :
 # Each item is saved with the "consented" record, with the version and a hash of the
 # CONSENT text, so that what was accepted can be shown afterwards. Changing a label
 # or the text is a new consent: change CONSENT_VERSION too.
-CONSENT_VERSION = "2026-11-30"
+CONSENT_VERSION = "2026-12-01"
 CONSENT_ITEMS = [
-    ("adult", "J'ai 18 ans ou plus."),
     ("read",
-     "J'ai lu et compris les informations ci-dessus. Je participe de mon plein "
-     "gré et je sais que je peux me retirer à tout moment."),
+     "Je confirme avoir lu et compris les informations ci-dessus et j’accepte "
+     "librement de participer à cette étude."),
     ("ai_recording",
      "J'ai compris que l'entretien est mené par une intelligence artificielle, "
      "qu'il est enregistré et transcrit, et que mes échanges sont traités avec les "
      "services d'ElevenLabs et d'Anthropic."),
     ("political",
-     "**Je consens expressément** à ce que mes opinions politiques soient "
-     "collectées et traitées pour cette recherche : le parti dont je me sens le "
-     "plus proche, mon vote aux élections législatives de 2024, mon intention de "
-     "voter en 2027, et les opinions politiques que j'exprimerai pendant "
-     "l'entretien. Je comprends qu'il s'agit de données sensibles."),
+     "J’accepte explicitement que mes données révélant mes opinions politiques "
+     "soient collectées et analysées dans le cadre exclusif de cette recherche académique."),
 ]
 
 
@@ -297,7 +303,7 @@ def _finish_gate():
         return
 
     st.warning("Une fois que l'intervieweur a dit au revoir et que l'appel est "
-               "terminé, appuyez ci-dessous pour continuer.")
+               "terminé, attendez 5 secondes, puis appuyez ci-dessous pour continuer.")
     if st.button("✅ J'ai terminé la conversation", type="primary"):
         ss.verify_attempts += 1
         # A tap during the agent's last line, or while ElevenLabs is still
@@ -633,6 +639,18 @@ def step_demographics():
     # optional, and each ballot carries an explicit opt-out. Options appear in a
     # per-respondent random order, stable across reruns because it is seeded by
     # the session id, and the order shown is saved alongside the answer.
+    # Vote recall, 2022 presidential election, first round. Asked after the
+    # interview as a CHECK only: it is not a quota variable and limits nobody.
+    # Optional, with an explicit opt-out (political opinion, Article 9 data).
+    # Candidates in a per-respondent random order, saved with the answer.
+    d["vote_2022_order"] = config.vote_order(ss.session_id)
+    d["vote_2022"] = st.radio(
+        "Au premier tour de l'élection présidentielle d'avril 2022, pour quel "
+        "candidat avez-vous voté ?", d["vote_2022_order"], index=None,
+        key="d_vote_2022")
+    st.caption("Vous pouvez laisser cette question vide, ou choisir « Je "
+               "préfère ne pas répondre ».")
+
     # Asked after the interview, as a CHECK on the quota questions: it is not a
     # quota variable and limits nobody.
     d["vote_legislative_2024_order"] = config.legislative_order(ss.session_id)
@@ -689,10 +707,18 @@ def sidebar():
         _quota_panel()
 
 
+def _level_name(tolerance):
+    """The panel's name for a tolerance (see quota.LEVELS)."""
+    for name, value in quota.LEVELS:
+        if value == tolerance:
+            return name
+    return f"+{round(tolerance * 100)} %"
+
+
 def _quota_panel():
-    """Quota counts and reset, in the debug sidebar. Locked behind ADMIN_CODE: the
-    study link is visible to every participant and ?debug=1 is easy to guess, so
-    nothing here may be open without a code."""
+    """Quota counts, manual softness and reset, in the debug sidebar. Locked behind
+    ADMIN_CODE: the study link is visible to every participant and ?debug=1 is easy
+    to guess, so nothing here may be open without a code."""
     st.divider()
     st.subheader("Quotas")
     code = admin_code()
@@ -705,27 +731,37 @@ def _quota_panel():
         return
     try:
         if config.QUOTA_TARGETS:
+            manual = quota.load_settings()
             st.caption(f"Échantillon visé : {config.SAMPLE_SIZE}. Cette session : "
                        f"{st.session_state.get('quota_note') or '(pas de contrôle)'}")
             sm = quota.summary()
-            held, number, tol = quota.progress(config.SAMPLE_SIZE,
-                                               config.QUOTA_PHASES)
+            held, number, _ = quota.progress(config.SAMPLE_SIZE,
+                                             config.QUOTA_PHASES)
             st.write(f"**{sm['completed']}** terminés, **{sm['in_progress']}** en "
                      f"cours, {sm['expired']} abandonnés (places libérées).")
-            st.write(f"Places prises : **{held} / {config.SAMPLE_SIZE}**. Phase "
-                     f"**{number}** : " + ("limites levées, seul le total compte."
-                                           if tol is None else
-                                           "objectifs stricts." if not tol else
-                                           f"plafonds à objectif + {round(tol*100)} %."))
+            st.write(f"Places prises : **{held} / {config.SAMPLE_SIZE}**.")
             for var, table in quota.counts(config.QUOTA_TARGETS).items():
-                st.caption(var)
+                tol = quota.effective_tolerance(var, held, config.SAMPLE_SIZE,
+                                                config.QUOTA_PHASES, manual)
+                st.caption(f"**{config.QUOTA_LABELS.get(var, var)}** : "
+                           f"{_level_name(tol)}")
                 st.table([{"Catégorie": k, "Pris": n, "Objectif": t,
                            "Plafond actuel": ("—" if tol is None
                                               else quota.ceiling(t, tol)),
                            "Reste": (max(quota.ceiling(t, tol) - n, 0)
                                      if tol is not None else "—")}
                           for k, (n, t) in table.items()])
-            # Variables that limit nobody but are followed (income, party).
+            # Which quota is turning people away: what to look at before relaxing.
+            ref = quota.refusals(48)
+            st.caption("Participants refusés (« quota plein ») sur les 48 dernières "
+                       "heures, par catégorie")
+            st.table([{"Variable": config.QUOTA_LABELS.get(var, var if var != "total"
+                                                           else "Plafond total"),
+                       "Catégorie": value or "—", "Refusés": n}
+                      for (var, value), n in sorted(ref.items(),
+                                                    key=lambda kv: -kv[1])]
+                     or [{"Variable": "—", "Catégorie": "aucun refus", "Refusés": 0}])
+            # Variables that limit nobody but are followed (none at the moment).
             for var, (answered, taken) in quota.counts_relative(
                     config.MONITOR_PERCENT).items():
                 st.caption(f"{var} : suivi seulement, aucune limite ({answered} "
@@ -736,6 +772,28 @@ def _quota_panel():
                            "Part de référence":
                                f"{config.MONITOR_PERCENT[var][k]:.2f} %"}
                           for k, n in taken.items()])
+            # MANUAL SOFTNESS: the quotas never relax by themselves.
+            st.markdown("**Souplesse des quotas (réglage manuel)**")
+            st.caption("Les quotas sont stricts. Si le recrutement est bloqué (par "
+                       "exemple au bout de 48 h), vous pouvez relâcher une variable "
+                       "à la fois : « +10 % » autorise 10 % de participants en plus "
+                       "dans chaque catégorie, « Libre » supprime la limite de la "
+                       "variable. Le réglage s'applique tout de suite à tous les "
+                       "nouveaux participants, et vous pouvez revenir à « Strict » "
+                       "quand vous voulez.")
+            names = [n for n, _ in quota.LEVELS]
+            values = dict(quota.LEVELS)
+            chosen = {}
+            for var in config.QUOTA_TARGETS:
+                current = manual.get(var, 0.0)
+                index = next((i for i, (_, v) in enumerate(quota.LEVELS)
+                              if v == current), 0)
+                chosen[var] = st.selectbox(config.QUOTA_LABELS.get(var, var),
+                                           names, index=index, key=f"lvl_{var}")
+            if st.button("Appliquer la souplesse"):
+                quota.save_settings({v: values[chosen[v]] for v in chosen})
+                st.success("Souplesse enregistrée : " + ", ".join(
+                    f"{config.QUOTA_LABELS.get(v, v)} {chosen[v]}" for v in chosen))
             st.caption("Derniers participants")
             st.table(quota.recent(15))
         else:
@@ -745,7 +803,8 @@ def _quota_panel():
         st.error(f"Lecture impossible : {exc}")
         return
     st.caption("Remise à zéro : le fichier de comptage est archivé (pas "
-               "supprimé), et tous les compteurs repartent de zéro.")
+               "supprimé), et tous les compteurs repartent de zéro. Le réglage "
+               "de souplesse est conservé.")
     if st.checkbox("Je confirme vouloir tout remettre à zéro",
                    key="adm_confirm") and st.button("Remettre à zéro"):
         archive = quota.reset()
@@ -798,6 +857,19 @@ def _scroll_to_top_once():
 
 def main():
     st.set_page_config(page_title=config.WAVE["page_title"], page_icon="💬")
+    found = getattr(config, "CONFIG_VERSION", None)
+    missing = [f for f in QUOTA_FUNCTIONS_NEEDED if not hasattr(quota, f)]
+    if found != CONFIG_VERSION_EXPECTED or missing:
+        st.error(
+            "Les fichiers de l'application ne proviennent pas de la même "
+            "version, l'étude ne peut donc pas s'exécuter. app.py attend la "
+            f"version de configuration {CONFIG_VERSION_EXPECTED!r} ; config.py "
+            f"indique {found!r} (None signifie un fichier plus ancien)."
+            + (f" quota.py ne contient pas : {', '.join(missing)}." if missing
+               else "")
+            + " Remplacez app.py, config.py et quota.py par ceux de la même "
+            "livraison, puis attendez le redéploiement.")
+        st.stop()
     _init()
     # Internal panel: dev only, never shown to participants. Add ?debug=1.
     if st.session_state.authed and st.query_params.get("debug") == "1":
