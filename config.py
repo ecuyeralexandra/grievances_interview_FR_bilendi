@@ -223,7 +223,7 @@ CLOSENESS_HELP = (
     "Cette liste ne représente qu'un échantillon restreint des partis politiques "
     "actifs en France. Si vous vous sentez proche d'un autre parti qui n'est pas "
     "sur cette liste, merci d'indiquer lequel s'en rapproche le plus selon vous. "
-    "Si aucun des partis présentés ci-dessus ne correspond, même de loin, à vos "
+    "Si aucun des partis présentés ci-dessous ne correspond, même de loin, à vos "
     "opinions politiques, cochez « Aucun de ces partis ».")
 # Left to right, as the French election studies list parties; not randomised.
 DEMOG_CLOSENESS = [CL_1, CL_2, CL_3, CL_4, CL_5, CL_NONE]

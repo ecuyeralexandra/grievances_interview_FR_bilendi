@@ -1,3 +1,4 @@
+
 """Grievances interview app, voice only. FRENCH version (participants see French).
 
 Single path: passcode gate -> consent -> profile questions (non-political, with
@@ -35,7 +36,7 @@ from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
 # Saved in every session record. v0.3 is the first French build: it asks
 # French demographics and vote recall (see config.py), and saves them under
 # renamed keys. Records stamped v0.2 are the US version, v0.1 the UK version.
-APP_VERSION = "v0.21-grievances-fr-bilendi-party-none"
+APP_VERSION = "v0.22-grievances-fr-bilendi-scroll-robust"
 # Must equal config.CONFIG_VERSION; checked at the top of main().
 CONFIG_VERSION_EXPECTED = "2026-12-02-party-none-quota"
 # What app.py needs from quota.py: a quota.py from an older delivery lacks some.
@@ -101,10 +102,6 @@ nous ne testons pas vos connaissances. Avant de commencer :
   moment en quittant la plateforme, sans avoir à vous justifier. Si vous n'êtes
   pas à l'aise pour aborder des sujets liés à votre opinion sur votre pays,
   merci de ne pas participer.
-- Avant l'entretien, nous vous posons quelques questions générales. Si votre profil ne correspond pas à
-  celui recherché pour cette étude, ou si le nombre de participants recherchés
-  pour votre profil est déjà atteint, la participation s'arrête à ce stade et
-  vous êtes redirigé(e).
 - **L'étude porte sur vos opinions politiques**, notamment sur le parti dont vous
   vous sentez le plus proche, sur la façon dont vous avez voté à l'élection
   présidentielle de 2022 et aux élections législatives de 2024, et sur votre
@@ -834,38 +831,67 @@ STEPS = {
 }
 
 
-def _scroll_to_top_once():
-    """Streamlit keeps the scroll position when one step replaces another, so the
-    questionnaire opened halfway down the page, where the interview page had
-    been. This scrolls the page to the top ONCE per step: the flag stops it
-    firing again on every widget interaction inside the step, which would throw
-    the participant back to the top after each answer.
+_SCROLL_JS = """
+(function () {
+  var root, doc;
+  try { root = window.parent; doc = root.document; }
+  catch (e) { console.log('[scroll_to_top] parent page not reachable: ' + e); return; }
+  var stopped = false, n = 0, resets = 0;
+  /* If the participant scrolls or types, stop: never fight them. */
+  function stop() { stopped = true; }
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (ev) {
+    try { doc.addEventListener(ev, stop, {once: true, passive: true}); } catch (e) {}
+  });
+  function top() {
+    if (stopped) { return; }
+    try {
+      var anchor = doc.getElementById('page-top');
+      if (anchor && anchor.scrollIntoView) { anchor.scrollIntoView({block: 'start'}); }
+      /* Whatever the scrolling container is called in this Streamlit version, put
+         back to the top every element that has been scrolled down. */
+      doc.querySelectorAll('*').forEach(function (el) {
+        if (el.scrollTop > 0 && el.scrollHeight > el.clientHeight) {
+          el.scrollTop = 0; resets++;
+        }
+      });
+      root.scrollTo(0, 0);
+    } catch (e) {}
+  }
+  top();
+  var timer = setInterval(function () {
+    n++; top();
+    if (stopped || n >= 30) {
+      clearInterval(timer);
+      console.log('[scroll_to_top] step __STEP__: ' + resets + ' reset(s), stopped by the participant: ' + stopped);
+    }
+  }, 100);
+})();
+"""
 
-    components.html is the same one-way mechanism as the widget, and the script
-    reaches the parent page through window.parent, which works because the
-    component iframe is same-origin. The container Streamlit scrolls has had
-    different selectors across versions, so every known one is tried, and again
-    after a short delay in case the new content has not been laid out yet. Needs
-    checking in a real browser: the offline tests cannot run JavaScript."""
+
+def _scroll_to_top_once():
+    """Streamlit keeps the scroll position when one step replaces another, so a
+    page could open halfway down or at the bottom, where the previous page had
+    been. This scrolls the page back to the top ONCE per step (the flag stops it
+    firing again on every widget interaction inside the step).
+
+    It is deliberately thorough, because it cannot be checked on every device: it
+    scrolls to a marker placed at the top of the page, puts back to the top every
+    element that has been scrolled (so it does not depend on Streamlit's internal
+    container names, which change between versions), and repeats every 100 ms for
+    3 seconds in case the new page is still being laid out. It stops at once if the
+    participant scrolls, touches or types. What it did is written to the browser
+    console ("[scroll_to_top] ..."), to diagnose it where it fails.
+
+    Same one-way components.html mechanism as the widget; the script reaches the
+    parent page through window.parent, which works because the component iframe is
+    same-origin."""
     ss = st.session_state
     if ss.get("_scrolled_for") == ss.step:
         return
     ss._scrolled_for = ss.step
-    components.html(
-        """<script>
-        (function () {
-          function top() {
-            try {
-              var d = window.parent.document;
-              d.querySelectorAll('[data-testid="stMain"], '
-                + '[data-testid="stAppViewContainer"], section.main, .main')
-                .forEach(function (el) { el.scrollTop = 0; });
-              window.parent.scrollTo(0, 0);
-            } catch (e) {}
-          }
-          top(); setTimeout(top, 100); setTimeout(top, 400);
-        })();
-        </script>""", height=0)
+    components.html("<script>" + _SCROLL_JS.replace("__STEP__", ss.step)
+                    + "</script>", height=0)
 
 
 def main():
@@ -884,6 +910,8 @@ def main():
             "livraison, puis attendez le redéploiement.")
         st.stop()
     _init()
+    # Marker the scroll script scrolls to (see _scroll_to_top_once).
+    st.markdown('<div id="page-top"></div>', unsafe_allow_html=True)
     # Internal panel: dev only, never shown to participants. Add ?debug=1.
     if st.session_state.authed and st.query_params.get("debug") == "1":
         sidebar()
