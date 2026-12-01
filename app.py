@@ -35,9 +35,9 @@ from clients import (completion_url, debug_conversations, elevenlabs_agent_id,
 # Saved in every session record. v0.3 is the first French build: it asks
 # French demographics and vote recall (see config.py), and saves them under
 # renamed keys. Records stamped v0.2 are the US version, v0.1 the UK version.
-APP_VERSION = "v0.19-grievances-fr-bilendi-vote2022-check"
+APP_VERSION = "v0.21-grievances-fr-bilendi-party-none"
 # Must equal config.CONFIG_VERSION; checked at the top of main().
-CONFIG_VERSION_EXPECTED = "2026-12-01-strict-four-quotas"
+CONFIG_VERSION_EXPECTED = "2026-12-02-party-none-quota"
 # What app.py needs from quota.py: a quota.py from an older delivery lacks some.
 QUOTA_FUNCTIONS_NEEDED = ("try_reserve", "mark_completed", "counts", "summary",
                           "recent", "reset", "progress", "ceiling",
@@ -143,6 +143,7 @@ CONSENT_ITEMS = [
      "J’accepte explicitement que mes données révélant mes opinions politiques "
      "soient collectées et analysées dans le cadre exclusif de cette recherche académique."),
 ]
+
 
 
 # --- helpers --------------------------------------------------------------
@@ -303,7 +304,7 @@ def _finish_gate():
         return
 
     st.warning("Une fois que l'intervieweur a dit au revoir et que l'appel est "
-               "terminé, attendez 5 secondes, puis appuyez ci-dessous pour continuer.")
+               "terminé, appuyez ci-dessous pour continuer.")
     if st.button("✅ J'ai terminé la conversation", type="primary"):
         ss.verify_attempts += 1
         # A tap during the agent's last line, or while ElevenLabs is still
@@ -518,14 +519,17 @@ def step_profile():
                "impôts et cotisations.")
 
     # The party the participant feels closest to, or least distant from: a quota
-    # variable, so asked here, before the interview. REQUIRED, and "Un autre
-    # parti", "Aucun parti" and "Je préfère ne pas répondre" end the participation
-    # (config.SCREEN_OUT_RULES). The screening is deliberately NOT announced next
-    # to the question, so that nobody answers to qualify. Political opinion,
-    # therefore Article 9 data.
-    st.info(config.CLOSENESS_NOTE)
+    # variable, so asked here, before the interview. REQUIRED. The six answers
+    # (five families and "Aucun de ces partis") are all quota categories and screen
+    # nobody out. The question is shown as text with a small grey help line just
+    # under it, then the options; the radio keeps the question as its (hidden)
+    # label so screen readers still read it. Political opinion, therefore
+    # Article 9 data.
+    st.markdown("**" + config.CLOSENESS_Q + "**")
+    st.caption(config.CLOSENESS_HELP)
     d["party_closeness"] = st.radio(config.CLOSENESS_Q, config.DEMOG_CLOSENESS,
-                                    index=None, key="p_closeness")
+                                    index=None, key="p_closeness",
+                                    label_visibility="collapsed")
 
     if st.button("Continuer", type="primary"):
         missing = [lbl for lbl, val in [
@@ -715,6 +719,18 @@ def _level_name(tolerance):
     return f"+{round(tolerance * 100)} %"
 
 
+def _apply_softness():
+    """Called as soon as one of the softness menus is changed (no button): saves
+    the level of EVERY quota variable, as shown in the menus, and remembers what
+    was saved so the panel can say so."""
+    values = dict(quota.LEVELS)
+    chosen = {var: st.session_state.get(f"lvl_{var}", "Strict")
+              for var in config.QUOTA_TARGETS}
+    quota.save_settings({var: values[name] for var, name in chosen.items()})
+    st.session_state["_softness_saved"] = ", ".join(
+        f"{config.QUOTA_LABELS.get(v, v)} {n}" for v, n in chosen.items())
+
+
 def _quota_panel():
     """Quota counts, manual softness and reset, in the debug sidebar. Locked behind
     ADMIN_CODE: the study link is visible to every participant and ?debug=1 is easy
@@ -778,22 +794,19 @@ def _quota_panel():
                        "exemple au bout de 48 h), vous pouvez relâcher une variable "
                        "à la fois : « +10 % » autorise 10 % de participants en plus "
                        "dans chaque catégorie, « Libre » supprime la limite de la "
-                       "variable. Le réglage s'applique tout de suite à tous les "
-                       "nouveaux participants, et vous pouvez revenir à « Strict » "
-                       "quand vous voulez.")
+                       "variable. Le réglage s'applique dès que vous changez un "
+                       "menu, à tous les nouveaux participants, et vous pouvez "
+                       "revenir à « Strict » quand vous voulez.")
             names = [n for n, _ in quota.LEVELS]
-            values = dict(quota.LEVELS)
-            chosen = {}
             for var in config.QUOTA_TARGETS:
                 current = manual.get(var, 0.0)
                 index = next((i for i, (_, v) in enumerate(quota.LEVELS)
                               if v == current), 0)
-                chosen[var] = st.selectbox(config.QUOTA_LABELS.get(var, var),
-                                           names, index=index, key=f"lvl_{var}")
-            if st.button("Appliquer la souplesse"):
-                quota.save_settings({v: values[chosen[v]] for v in chosen})
-                st.success("Souplesse enregistrée : " + ", ".join(
-                    f"{config.QUOTA_LABELS.get(v, v)} {chosen[v]}" for v in chosen))
+                st.selectbox(config.QUOTA_LABELS.get(var, var), names, index=index,
+                             key=f"lvl_{var}", on_change=_apply_softness)
+            if st.session_state.get("_softness_saved"):
+                st.success("Souplesse enregistrée : "
+                           + st.session_state["_softness_saved"])
             st.caption("Derniers participants")
             st.table(quota.recent(15))
         else:

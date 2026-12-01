@@ -55,7 +55,7 @@ from datetime import datetime
 # app.py refuses to start when this does not match the version it expects, so a
 # config.py and an app.py from different deliveries fail with a clear message
 # instead of misbehaving (wrong quotas, a panel that cannot read).
-CONFIG_VERSION = "2026-12-01-strict-four-quotas"
+CONFIG_VERSION = "2026-12-02-party-none-quota"
 
 # --- Demographics (asked AFTER the interview) ------------------------------
 # French wording. Everything is asked after the interview: there is no
@@ -203,42 +203,30 @@ INCOME_GROUP_OF_ANSWER = {
 #   LR/Nouvelle Énergie         Retailleau 4 + Lisnard 12                        = 16
 #   RN/DLF/Reconquête           Le Pen 33 + Dupont-Aignan 2 + Zemmour 3          = 38
 #   not in any family           Villepin 2 + Riner 2                             =  4
-# The five families add up to 96, so they are rescaled to 100 (x 100/96): see
-# QUOTA_PERCENT["party_closeness"]. Everyone admitted to the interview belongs to
-# one of the five, because "Un autre parti", "Aucun parti", "Je préfère ne pas
-# répondre" and a blank answer are all screened out (SCREEN_OUT_RULES below), so
-# these are ordinary quotas on the whole sample. Voting intentions are not party
-# closeness, so this is a proxy.
+# The five families add up to 96, so they are rescaled to 100 (x 100/96). The
+# research team wants 24 % of respondents to answer "Aucun de ces partis", so the
+# five families share the other 76 %: each rescaled share x 0.76 (see
+# QUOTA_PERCENT["party_closeness"]). The question offers the five families and
+# "Aucun de ces partis", nothing else (no "other party", no "prefer not to say"),
+# is required, and screens nobody out: every answer is a quota category. Voting
+# intentions are not party closeness, so this is a proxy.
 CL_1 = "La France insoumise, Les Écologistes, Parti communiste, Lutte ouvrière"
 CL_2 = "Parti socialiste, Place publique"
 CL_3 = "Renaissance, Horizons"
 CL_4 = "Les Républicains, Nouvelle Énergie"
 CL_5 = "Rassemblement national, Debout la France, Reconquête"
-CL_OTHER = "Un autre parti"
-CL_NONE = "Aucun parti"
-CLOSENESS_Q = ("De quel parti ou courant politique vous sentez-vous le plus "
-               "proche, ou le moins éloigné ?")
-# The message shown with the question: it says plainly that the classification is
-# rough and why the question is asked. It deliberately does NOT say that some
-# answers end the participation (see SCREEN_OUT_RULES): announcing a screening
-# criterion invites people to answer what qualifies rather than what is true.
-CLOSENESS_NOTE = (
-    "**À titre indicatif.** Cette question sert uniquement à situer, le plus "
-    "justement possible, où vous vous placeriez sur l'échiquier politique. Nous "
-    "savons que ces cinq regroupements sont grossiers : ils ne reflètent pas "
-    "toute la diversité des sensibilités politiques, et il se peut que vous ne "
-    "vous reconnaissiez pleinement dans aucun d'eux. Choisissez simplement celui "
-    "dont vous vous sentez le plus proche, ou le moins éloigné.")
+CL_NONE = "Aucun de ces partis"
+CLOSENESS_Q = ("Parmi les partis politiques suivants, duquel vous sentez-vous le "
+               "plus proche ou, à défaut, le moins éloigné ?")
+# Small grey text shown just under the question.
+CLOSENESS_HELP = (
+    "Cette liste ne représente qu'un échantillon restreint des partis politiques "
+    "actifs en France. Si vous vous sentez proche d'un autre parti qui n'est pas "
+    "sur cette liste, merci d'indiquer lequel s'en rapproche le plus selon vous. "
+    "Si aucun des partis présentés ci-dessus ne correspond, même de loin, à vos "
+    "opinions politiques, cochez « Aucun ».")
 # Left to right, as the French election studies list parties; not randomised.
-DEMOG_CLOSENESS = [CL_1, CL_2, CL_3, CL_4, CL_5, CL_OTHER, CL_NONE, PREFER_NOT]
-
-# SCREENING: these three answers end the participation at the profile page (the
-# participant is sent to the panel's "screen out" link). A blank answer is not
-# allowed (app.step_profile asks for an answer), so no one gets past the question
-# without one of the five families.
-SCREEN_OUT_RULES.append(
-    ("party_not_in_families",
-     lambda p: p.get("party_closeness") in (CL_OTHER, CL_NONE, PREFER_NOT)))
+DEMOG_CLOSENESS = [CL_1, CL_2, CL_3, CL_4, CL_5, CL_NONE]
 
 # SWITCH: quotas are OFF until a sample size is set: the number of completed
 # interviews wanted. Set it with the Azure setting QUOTA_SAMPLE_SIZE (no code
@@ -278,8 +266,8 @@ QUOTA_PHASES = [(0.0, 0.0)]
 #  income: the panel's three annual groups (30 / 50 / 20); the seven monthly
 #      answers are mapped onto them by INCOME_GROUP_OF_ANSWER.
 #  party_closeness: the five families from the latest voting-intention poll,
-#      rescaled to 100 % (see the block above). "Un autre parti", "Aucun parti" and
-#      "Je préfère ne pas répondre" are screened out, so everyone admitted is in one.
+#      rescaled to 76 %, plus 24 % "Aucun de ces partis" (see the block above).
+#      Nobody is screened out on this question.
 # Categories with no entry are NOT limited: gender "Autre" (so no gender_age cell),
 # income "Je ne sais pas", overseas residents.
 QUOTA_PERCENT = {
@@ -292,8 +280,8 @@ QUOTA_PERCENT = {
     "region_group": {"Île-de-France": 17.96, "Nord-Est": 20.80, "Ouest": 19.47,
                      "Sud-Ouest": 18.43, "Sud-Est": 20.32},
     "income": {INCOME_LOW: 30.0, INCOME_MEDIUM: 50.0, INCOME_HIGH: 20.0},
-    "party_closeness": {CL_1: 20.83, CL_2: 10.42, CL_3: 12.50, CL_4: 16.67,
-                        CL_5: 39.58},
+    "party_closeness": {CL_1: 15.83, CL_2: 7.92, CL_3: 9.50, CL_4: 12.67,
+                        CL_5: 30.08, CL_NONE: 24.00},
 }
 
 # Variables that are only FOLLOWED in the admin panel, without limiting anyone, as
